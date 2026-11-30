@@ -1051,20 +1051,34 @@ async function pageEndAtParagraph(ctx: DocCtx, last: number, realmLast: number):
 }
 
 /**
- * 頁尾不要切在 `<表>`／`<圖文字>` 中間（作者 2026-11-06）：最後 40 行裡有沒收尾的
- * 表格區塊時，往下補到收標籤（最多 80 行）。太長（超過 80 行）就放棄，照原樣切。
+ * 頁尾不要切在 `<表>`／`<圖文字>` 中間（作者 2026-11-06）：頁尾落在還沒收尾的表格區塊時，
+ * 往下補到收標籤（最多 80 行）。太長（超過 80 行）就放棄，照原樣切。
+ *
+ * 厚觀法師 417（2026-11-27）「第一次出現的『辰四　善惡等』表格亂掉了」：原本只在
+ * 「最後 40 行」這個窗口裡算加減，可是窗口只要含得到本區塊的 `<表>`，就幾乎一定也含得到
+ * 上一區塊的 `</表>`（兩塊相鄰時只差一行），一加一減抵銷 → 判定成「頁尾不在區塊裡」，
+ * 頁尾照樣切在表格中間；那半張表沒有 `<表>`、表頭與 `---` 分隔列，渲染就退回一行一行
+ * 「| … | … |」的純文字（畫面上看到行首行尾的直線）。
+ * 現在從 `last` 往回掃到 `first`，找到第一個「後面沒被收掉」的開標籤就停（在表格裡時通常
+ * 幾行內就命中）；一路掃到頁首都沒有，才是真的不在區塊。往前補齊的 80 行上限不變
+ * （70 列的科判對照塊＝75 行，補得完）。
  */
 const BLOCK_OPEN_RE = /<(表|圖文字)(?=[\s>])/g;
 const BLOCK_CLOSE_RE = /<\/(表|圖文字)>/g;
 async function pageEndAtBlock(ctx: DocCtx, first: number, last: number, realmLast: number): Promise<number> {
   const mp = ctx.mapper;
   if (!mp) return last;
-  let open = 0;
-  for (let i = Math.max(first, last - 40); i <= last; i++) {
+  let closed = 0;                     // 後面已看到、還沒被前面開標籤抵銷的收標籤數
+  let inside = false;
+  for (let i = last; i >= first; i--) {
     const t = await mp.lineText(i);
-    open += (t.match(BLOCK_OPEN_RE) ?? []).length - (t.match(BLOCK_CLOSE_RE) ?? []).length;
+    const c = (t.match(BLOCK_CLOSE_RE) ?? []).length;
+    const o = (t.match(BLOCK_OPEN_RE) ?? []).length;
+    if (o > closed) { inside = true; break; }     // 這行的開標籤沒被後面收掉 → 頁尾切在區塊裡
+    closed += c - o;
   }
-  if (open <= 0) return last;
+  if (!inside) return last;
+  let open = 1;
   const cap = Math.min(realmLast, last + 80);
   for (let end = last + 1; end <= cap; end++) {
     const t = await mp.lineText(end);
@@ -1072,6 +1086,40 @@ async function pageEndAtBlock(ctx: DocCtx, first: number, last: number, realmLas
     if (open <= 0) return end;
   }
   return last;
+}
+
+/**
+ * 頁首也不要落在 `<表>`／`<圖文字>` 中間（厚觀法師 417「表格亂掉了」的另一半）：
+ * `pageBounds` 的頁首是算術位置（realm.first + page × PAGE_LINES），上一頁的頁尾即使被
+ * `pageEndAtBlock` 補到區塊收標籤，下一頁的頁首也不會跟著往後挪 → 頁首那幾行是一張沒有
+ * `<表>`、沒有表頭與 `---` 分隔列的「半張表」，渲染退回一行一行帶直線的純文字，
+ * 而且那幾行上一頁其實已經顯示過（重複）。
+ * 所以：頁首若落在某個還沒收尾的區塊裡，就從該區塊收標籤的下一行開始——上一頁補得回來，
+ * 內容不會掉。區塊長到上一頁那 80 行補不到時**不跳**（寧可維持切在表中間，也不要整段不顯示）。
+ * 往回只掃 200 行（實務上一個表格塊 ≤80 行，200 已是寬限），掃不到就當作不在區塊裡。
+ */
+async function pageStartAtBlock(ctx: DocCtx, first: number, realmFirst: number, realmLast: number): Promise<number> {
+  const mp = ctx.mapper;
+  if (!mp || first <= realmFirst) return first;
+  let closed = 0;
+  let openAt = -1;
+  const back = Math.max(realmFirst, first - 200);
+  for (let i = first - 1; i >= back; i--) {
+    const t = await mp.lineText(i);
+    const c = (t.match(BLOCK_CLOSE_RE) ?? []).length;
+    const o = (t.match(BLOCK_OPEN_RE) ?? []).length;
+    if (o > closed) { openAt = i; break; }      // 這個開標籤在 first 之前還沒被收掉
+    closed += c - o;
+  }
+  if (openAt < 0) return first;
+  const cap = Math.min(realmLast, first + 79);  // 上一頁最多補 80 行，補不到就不要跳
+  let depth = 0;
+  for (let i = openAt; i <= cap; i++) {
+    const t = await mp.lineText(i);
+    depth += (t.match(BLOCK_OPEN_RE) ?? []).length - (t.match(BLOCK_CLOSE_RE) ?? []).length;
+    if (depth <= 0) return i + 1;               // 該區塊在這裡收掉了 → 從下一行開始
+  }
+  return first;
 }
 
 /** 「連續閱讀」要切到哪一種 realm：'doc'＝整本、'node'＝回到節點、null＝這庫不用切 */
@@ -1144,26 +1192,30 @@ async function ensurePage(s: DocSession, targetLine?: number): Promise<{ auto: b
   // 連續閱讀（或整本視窗）的頁尾補到段落結束（作者 2026-11-05）：不然第 200 行可能斷在
   // 半句話，跨小條目複製就會少一截。只在整本視窗做，節點視窗的邊界是節點本身。
   const whole = s.continuous || isWholeDocRealm(ctx, s.realm);
-  const realmLast = boundsOfRealm(ctx, s.realm).last;
+  const realm = boundsOfRealm(ctx, s.realm);
+  const realmLast = realm.last;
   // 往下滾過頁底時，把渲染窗口多接幾頁（見 DocSession.win）
   const winLast = Math.min(b.last + (s.win ?? 0) * PAGE_LINES, realmLast);
   const lastPara = whole
     ? await pageEndAtParagraph(ctx, winLast, realmLast)
     : winLast;
+  // 頁首落在表格區塊裡 → 從該區塊收之後一行開始（417：不然頁首是半張沒表頭的表）
+  const first = Math.min(
+    await pageStartAtBlock(ctx, b.first, realm.first, realmLast), lastPara);
   // 表格區塊整塊留在同一頁（作者 2026-11-06）
-  const last = await pageEndAtBlock(ctx, b.first, lastPara, realmLast);
+  const last = await pageEndAtBlock(ctx, first, lastPara, realmLast);
   // page (or tab/db) changed: keep what the user typed, then leave edit mode;
   // the target page auto-enters edit mode below if it already has a revision.
-  if (activeEditor && (activeEditor.s !== s || activeEditor.first !== b.first || activeEditor.last !== last)) {
+  if (activeEditor && (activeEditor.s !== s || activeEditor.first !== first || activeEditor.last !== last)) {
     stageActiveEditor();
     s.editing = false;
     s.autoEdit = true;
   }
-  const key = s.doc.i + ':' + b.first + '-' + last;
+  const key = s.doc.i + ':' + first + '-' + last;
   const t0 = performance.now();
   if (!s.cache || s.cache.key !== key) {
-    const dt = await fetchPage(ctx, b.first, last);
-    s.cache = { page: s.page, dt, key, bounds: { ...b, last } };
+    const dt = await fetchPage(ctx, first, last);
+    s.cache = { page: s.page, dt, key, bounds: { ...b, first, last } };
   }
   // Following a hit: the mapper's line numbers and the rendered page can disagree
   // by a line at a document boundary (fgdict), so snap the pinned line ONTO the

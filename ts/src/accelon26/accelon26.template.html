@@ -79,6 +79,9 @@
     --tag-text-5: hsl(275 60% 76%);
     --tag-text-6: hsl(330 60% 74%);
     --tag-text-7: hsl(25 80% 68%);
+    /* 偈頌（厚觀法師 2026-11-30 425／426）：固定深藍底＋淺色字，不隨科判層級變色。
+       四個主題各給一支對比足夠的深藍（暗色主題上白字、淺色主題上白字照樣清楚）。 */
+    --verse-bg: hsl(220 72% 42%); --verse-fg: #f7faff;
   }
 
   /* ---- 主題（作者 2026-10-18）---------------------------------------------
@@ -109,6 +112,7 @@
     --tag-text-0: hsl(0 60% 40%); --tag-text-1: hsl(48 75% 30%); --tag-text-2: hsl(110 50% 30%);
     --tag-text-3: hsl(165 60% 26%); --tag-text-4: hsl(220 65% 40%); --tag-text-5: hsl(275 55% 38%);
     --tag-text-6: hsl(330 60% 38%); --tag-text-7: hsl(25 75% 34%);
+    --verse-bg: hsl(224 74% 32%); --verse-fg: #ffffff;
   }
   html[data-theme="eye"] {
     --bg: #eaf1e2; --panel: #e2ecd8; --panel2: #d8e5cc; --line: #c3d3b6;
@@ -135,6 +139,7 @@
     --tag-text-0: hsl(0 50% 34%); --tag-text-1: hsl(48 65% 26%); --tag-text-2: hsl(110 40% 26%);
     --tag-text-3: hsl(165 50% 23%); --tag-text-4: hsl(220 50% 34%); --tag-text-5: hsl(275 45% 32%);
     --tag-text-6: hsl(330 50% 32%); --tag-text-7: hsl(25 60% 28%);
+    --verse-bg: hsl(222 66% 32%); --verse-fg: #ffffff;
   }
   /* 秋黃（作者 2026-10-22）：黃棕紙色；和春綠一樣是淺色主題 */
   html[data-theme="autumn"] {
@@ -162,6 +167,7 @@
     --tag-text-0: hsl(20 65% 32%); --tag-text-1: hsl(45 75% 27%); --tag-text-2: hsl(75 50% 27%);
     --tag-text-3: hsl(150 40% 25%); --tag-text-4: hsl(205 50% 32%); --tag-text-5: hsl(280 40% 33%);
     --tag-text-6: hsl(330 50% 32%); --tag-text-7: hsl(0 55% 32%);
+    --verse-bg: hsl(216 62% 32%); --verse-fg: #ffffff;
   }
   /* 梵字字型（作者 2026-10-31）：建置時把 CBETA Siddam／Ranjana 的 WOFF2
      以 data URI 插進來（ts/tools/page-build.ts）。只涵蓋 U+100000–10FFFD
@@ -1175,6 +1181,11 @@
   .lineText .h[data-tag="目"],
   .lineText .h[data-tag="小目"],
   .lineText .h[data-tag="細目"] {
+    /* 厚觀法師 2026-11-30 426 二樣本（已驗、待法師點頭）：樣本階段曾把《成佛之道》
+       實際在用的 小節／小項／子項／孫項（全書 1,004 條）也納入反白，截圖在
+       fuyan/out/shot-sample-*.png、樣本 viewer 在 adb-converter/build/accelon26-sample.html。
+       作者裁示「法師看過樣本點頭後」才隨資料端把 1、（1）、A、（A）短單行升科判一併發版，
+       所以這四個選取器**不進正式版**；要上時把下面這組加回本選取器清單即可。 */
     font-family: var(--ming);
     font-weight: 700;
     background: var(--tagtext, var(--accent));
@@ -1497,6 +1508,28 @@
   .lineText .fmt-bold { font-weight: 700; }
   .lineText .fmt-kai { font-family: var(--kai); }
   .lineText .fmt-sup { vertical-align: super; font-size: .75em; line-height: 0; }
+  /* 偈頌（厚觀法師 2026-11-30 425 一／二、426 三；作者裁示：全域所有書）：
+     資料端把【…】包成 `<偈頌>`，畫面上**一律固定深藍、整條反白**，不再跟著科判的
+     層級色變來變去——法師要「找偈頌時順著這種顏色找下去就可以」。科判行內含偈頌時
+     （例「七、（p.259）【不忍聖教衰…】」），科判照它那層的顏色、偈頌另外一條深藍底。
+     字型維持標楷體；`box-decoration-break: clone` 讓跨行的偈頌每行都補齊底色，
+     與科判反白條（上面 1176 行那組）同一做法。純經文引用仍是 `<經>`，不受影響。 */
+  .lineText .fmt-verse {
+    font-family: var(--kai);
+    background: var(--verse-bg);
+    color: var(--verse-fg);
+    padding: 0 .18em;
+    border-radius: 2px;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  /* 偈頌反白條上的可點注號：底色是深藍，--note-mark（深棕／琥珀）反差不足，
+     比照反白科判條那組處理（1187 行）——同字色、加粗、加下劃線。 */
+  .lineText .fmt-verse .noteRef {
+    color: var(--verse-fg);
+    font-weight: 700;
+    text-decoration: underline;
+  }
   /* 科判對照表兩欄經文差異標記（作者 2026-11-25，標準 diff 三色）：
      `<除>` 少(remove)紅、`<加>` 多(add)綠、`<異>` 替換(replace)黃。沿用 --diff-del/--diff-add 主題色。 */
   .lineText .fmt-del { color: var(--diff-del); background: rgba(255, 80, 80, .22); border-radius: 2px; padding: 0 1px; }
