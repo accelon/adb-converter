@@ -1,10 +1,13 @@
 /**
- * 把 macOS 版（build/macos/accelon26-macos-*.zip）同步到主站與鏡像，
- * 然後從真正的網址抓回來比對 sha256。
+ * 把 macOS 版（build/macos/accelon26-macos-*.zip）同步到主站與鏡像。
  *
- *   cd ts && bun run tools/deploy-macos.ts            # 兩站
- *   cd ts && bun run tools/deploy-macos.ts --check     # 只驗證線上檔案
+ *   cd ts && bun run tools/deploy-macos.ts            # 海外預設：鏡像直推＋下載驗證＝發佈成功；
+ *                                                     #   主站請它從鏡像公網 curl 拉齊＋伺服器端 sha
+ *                                                     #   核對（不從海外下載主站檔案、拉不齐不翻發佈）
+ *   cd ts && bun run tools/deploy-macos.ts --push-primary   # 人在對岸：主站也走 pscp 直推
+ *   cd ts && bun run tools/deploy-macos.ts --check          # 只驗證線上（鏡像下載比對；主站伺服器端 sha）
  *   cd ts && bun run tools/deploy-macos.ts --mirror-only
+ *   cd ts && bun run tools/deploy-macos.ts --primary-only   # 只處理主站（預設仍用拉取）
  *   cd ts && bun run tools/deploy-macos.ts --dir D:\\2026\\adb-converter\\build\\macos
  *
  * 為什麼另外一支（不併進 deploy.ts）：deploy.ts 是「exe ＋ versions.json ＋ 官網」的
@@ -28,6 +31,7 @@ const opt = (n: string, d = '') => { const i = args.indexOf('--' + n); return i 
 const CHECK_ONLY = args.includes('--check');
 const MIRROR_ONLY = args.includes('--mirror-only');
 const PRIMARY_ONLY = args.includes('--primary-only');
+const PUSH_PRIMARY = args.includes('--push-primary');   // 人在對岸：主站走 pscp 直推而非鏡像拉取
 const DIR = resolve(opt('dir', resolve(ROOT, 'build/macos')));
 
 function die(msg: string): never {
@@ -97,21 +101,78 @@ const sh = (cmd: string[], label: string): string => {
 };
 
 let bad = 0;
-for (const t of chosen) {
+// 海外預設：先推鏡像（直推＝發佈判定），主站改請它伺服端向鏡像拉齊（不從海外上下載主站檔案）。
+const mirrorBase = (() => {
+  const m = targets.find((t) => t.id === 'mirror');
+  return m ? m.base : '';
+})();
+const ordered = [...chosen].sort((a, b) => (b.id === 'mirror' ? 1 : 0) - (a.id === 'mirror' ? 1 : 0));
+
+for (const t of ordered) {
   const fp = fingerprint(t);
   const pwFile = resolve(LOCAL, `.pw-macos-${t.id}.tmp`);
-  if (!CHECK_ONLY) writeFileSync(pwFile, t.pass + '\n', { mode: 0o600 });
+  writeFileSync(pwFile, t.pass + '\n', { mode: 0o600 });   // --check 主站走 plink 也要，故一律寫、finally 刪
+  const pullMode = !PUSH_PRIMARY && t.id === 'primary' && !!mirrorBase;   // 主站＝從鏡像拉
+  const soft = t.id === 'primary' && pullMode && !PRIMARY_ONLY;           // 海外預設下主站不成不翻發佈
+  const notes: string[] = [];
   try {
-    if (!CHECK_ONLY) {
-      console.log(`\n[${t.label}] 上傳 ${files.length} 個檔案…`);
+    if (CHECK_ONLY) {
+      console.log(`\n[${t.label}] 驗證線上檔案${pullMode ? '（主站：伺服器端 sha，不做海外下載）' : ''}…`);
       for (const f of files) {
-        sh([PSCP, '-batch', '-P', t.port, '-hostkey', fp, '-pwfile', pwFile, f.local,
-          t.user + '@' + t.host + ':' + t.docroot + '/' + f.name + '.tmp'], `[${t.label}] 上傳 ${f.name}`);
-        const rf = resolve(LOCAL, `.remote-macos-${t.id}.sh`);
-        writeFileSync(rf, `cd '${t.docroot}' && chmod 644 '${f.name}.tmp' && mv -f '${f.name}.tmp' '${f.name}' && ls -l '${f.name}'\n`);
-        sh([PLINK, '-batch', '-ssh', '-P', t.port, '-l', t.user, '-hostkey', fp, '-pwfile', pwFile, '-m', rf, t.host], `[${t.label}] 換上 ${f.name}`);
-        rmSync(rf, { force: true });
+        if (pullMode) {
+          const rf = resolve(LOCAL, `.remote-macos-${t.id}.chk.sh`);
+          writeFileSync(rf, `cd '${t.docroot}' && sha256sum '${f.name}' 2>&1\n`);
+          const out = sh([PLINK, '-batch', '-ssh', '-P', t.port, '-l', t.user, '-hostkey', fp, '-pwfile', pwFile, '-m', rf, t.host], `[${t.label}] sha 檢查 ${f.name}`);
+          rmSync(rf, { force: true });
+          const got = String(out).trim().split(/\s+/)[0].toLowerCase();
+          if (got !== f.sha256) { notes.push(`${f.name}：站上 ${got.slice(0, 12)}… ≠ 本機 ${f.sha256.slice(0, 12)}…`); bad++; continue; }
+          console.log(`✓ [${t.label}] ${t.base}${f.name}（伺服器端 sha256 ${got.slice(0, 12)}…）`);
+          continue;
+        }
+        const res = await fetch(t.base + f.name, { headers: { 'cache-control': 'no-cache' } });
+        if (!res.ok) { console.error('✗ ' + f.name + '：HTTP ' + res.status); bad++; continue; }
+        const buf = new Uint8Array(await res.arrayBuffer());
+        const got = createHash('sha256').update(buf).digest('hex');
+        if (buf.byteLength !== f.size || got.toLowerCase() !== f.sha256) {
+          console.error('✗ ' + f.name + '：大小 ' + buf.byteLength + '（本地 ' + f.size + '）、sha256 ' + got.slice(0, 12) + '…');
+          bad++;
+          continue;
+        }
+        console.log('✓ ' + t.base + f.name + '（' + (buf.byteLength / 1048576).toFixed(1) + ' MiB，sha256 ' + got.slice(0, 12) + '…）');
       }
+      continue;
+    }
+    if (pullMode) {
+      console.log(`\n[${t.label}] 請站上從鏡像拉 ${files.length} 個檔（來源 ${mirrorBase}；伺服器端 curl，不經本機）…`);
+      for (const f of files) {
+        const rf = resolve(LOCAL, `.remote-macos-${t.id}.pull.sh`);
+        writeFileSync(rf, `set -e; cd '${t.docroot}'
+curl -fL --retry 3 --connect-timeout 20 -o '${f.name}.tmp' '${mirrorBase}${f.name}'
+chmod 644 '${f.name}.tmp' && mv -f '${f.name}.tmp' '${f.name}'
+sha256sum '${f.name}'\n`);
+        let got = '';
+        try {
+          got = String(sh([PLINK, '-batch', '-ssh', '-P', t.port, '-l', t.user, '-hostkey', fp, '-pwfile', pwFile, '-m', rf, t.host], `[${t.label}] 拉 ${f.name}`)).trim().split(/\s+/)[0].toLowerCase();
+        } catch (e) { notes.push(f.name + '：' + String((e as Error)?.message ?? e)); rmSync(rf, { force: true }); continue; }
+        rmSync(rf, { force: true });
+        if (got !== f.sha256) { notes.push(`${f.name}：站上 sha ${got.slice(0, 12)}… ≠ 本機 ${f.sha256.slice(0, 12)}…`); continue; }
+        console.log(`[${t.label}] ← ${mirrorBase}${f.name}  ✓ sha256 ${got.slice(0, 12)}…`);
+      }
+      if (notes.length) {
+        for (const m of notes) { if (soft) console.warn('  ⚠ ' + m); else console.error('✗ ' + m); }
+        if (!soft) bad++;
+        else console.warn('  （主站不影響發佈判定；稍後補齊：bun run tools/deploy-macos.ts --primary-only）');
+      } else console.log(`[${t.label}] ✓ 已從鏡像拉齊 ${files.length} 個檔（伺服器端核對）`);
+      continue;
+    }
+    console.log(`\n[${t.label}] 上傳 ${files.length} 個檔案…`);
+    for (const f of files) {
+      sh([PSCP, '-batch', '-P', t.port, '-hostkey', fp, '-pwfile', pwFile, f.local,
+        t.user + '@' + t.host + ':' + t.docroot + '/' + f.name + '.tmp'], `[${t.label}] 上傳 ${f.name}`);
+      const rf = resolve(LOCAL, `.remote-macos-${t.id}.sh`);
+      writeFileSync(rf, `cd '${t.docroot}' && chmod 644 '${f.name}.tmp' && mv -f '${f.name}.tmp' '${f.name}' && ls -l '${f.name}'\n`);
+      sh([PLINK, '-batch', '-ssh', '-P', t.port, '-l', t.user, '-hostkey', fp, '-pwfile', pwFile, '-m', rf, t.host], `[${t.label}] 換上 ${f.name}`);
+      rmSync(rf, { force: true });
     }
     console.log(`\n[${t.label}] 驗證線上檔案…`);
     for (const f of files) {
@@ -131,4 +192,4 @@ for (const t of chosen) {
   }
 }
 if (bad) die(bad + ' 個檔案驗不過');
-console.log('\nmacOS 版已就位：' + chosen.map((t) => t.base).join('、'));
+console.log('\nmacOS 版已就位：' + ordered.map((t) => t.base).join('、') + (ordered.some((t) => t.id === 'primary' && !PUSH_PRIMARY) ? '（主站由鏡像拉齊，未從海外下載整包）' : ''));

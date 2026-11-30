@@ -333,7 +333,74 @@ cd ts && bun run tools/deploy.ts --site-only    # 連 www/adb/ 一起上傳，�
 cd ts && bun run tools/publish-adb.ts                # index.txt 裡的全部 adb → 兩站
 cd ts && bun run tools/publish-adb.ts --mirror-only  # 只補鏡像
 cd ts && bun run tools/publish-adb.ts --files ys.adb
+cd ts && bun run tools/publish-adb.ts --files fuyan.adb --pull-primary   # 海外慢線（作者 2026-11-27）
+cd ts && bun run tools/publish-adb.ts --files fuyan.adb --cos             # 走廣州 COS 中轉（作者 2026-11-28）
 ```
+
+**COS 中轉（作者 2026-11-28：`.adb` 本體也吃廣州 bucket）**：作者在廣州加了 COS bucket 後，
+`deploy.ts`（官網 HTML／exe／versions.json／zip）已經走桶，但**`.adb` 仍是本機跨海直推**——
+2026-11-28 實測 `publish-adb.ts` 直推主站只有 **154 kB/s**（26 MiB 兩站共 346 秒）。
+`publish-adb.ts --cos` 把 `.adb` 也接上同一套中轉（本機 put 到 `ap-guangzhou` 桶 → 簽 15 分鐘
+預簽名 GET → 主站站端 `curl` 走內網拉 → 站端 `sha256sum` 複驗）：
+
+- 實測 **26 MiB／3.9 秒 ≈ 6.64 MB/s**（另一次 12.7 秒 ≈ 2.05 MB/s），比直推快約 **13～43 倍**。
+- **只給主站用**（主站在廣州、桶也在廣州 → 走內網）；鏡像是境外站，讓它去廣州拉反而繞遠，
+  鏡像照舊本機直推。
+- 預設是**自動判斷**：探主站 TCP 連線時間，< 120ms（人在國內）就直推不繞桶；
+  `--cos` 強制走、`--no-cos` 這次不走。判定邏輯與 `deploy.ts` 的 `primaryIsNear()` 相同。
+- 桶裡的物件放 `deploy/<時間戳>/adb/<檔名>` 前綴，靠既有的生命週期規則（`deploy/` 前綴 1 天）清除。
+- **兩站都走桶**（不只是主站）：主站在廣州、桶也在廣州 → 站端走**內網**；鏡像是境外站，
+  從廣州桶拉仍有 **7 MB/s**，比本機跨海直傳 154 kB/s 快 45 倍 → 本機只上傳一份，兩站各自拉。
+  實測（2026-11-28，40 MiB）：本機→桶 7～8 MB/s；**主站→桶 86 MB/s**（同地域內網）、
+  **鏡像→桶 7 MB/s**（跨區）。人在國內時（探主站 TCP < 120ms）兩站都直推、不繞桶。
+- **分段＋續傳**（`tools/cos-multipart.ts`，adb 常有數百 MB）：
+  - **本機 → 桶**：8 MB 一塊分塊上傳，**每塊都寫 checkpoint**（`.local/cos-mp-<hash>.json`：
+    uploadId＋已完成的塊）。中途中斷（斷線／行程被殺）**再跑同一支指令會接著傳**；
+    已上傳的塊以桶端 `multipartListPart` 為準（物件層級權限），不重傳。
+    checkpoint 在本地檔的大小／mtime 變了才作廢重傳（避免傳到一半改檔）。
+  - **桶 → 站**：站端 `curl -C -` 從 `.cos.tmp` 現有長度**接著抓**（實測預簽名 URL 支援
+    Range → 206、bytes 相符）。預簽名 URL 15 分鐘會過期 → 外層最多換 3 輪 URL，
+    `.cos.tmp` 留著 → 是接著抓不是重抓。
+  - 實測：客戶端中斷（只傳 2/5 塊）→ 再跑一次 `resumed=true`、只補 3 塊、sha 相符；
+    站端只抓 10/40 MB → 再跑一次接著抓完、sha 相符。
+- ⚠ **分塊上傳要自己寫，不要用 SDK 的 `sliceUploadFile`**（`tools/cos-multipart.ts`）：
+  `sliceUploadFile` 內部（`getUploadIdAndPartList` → `wholeMultipartList` → `multipartList`）
+  會**先列桶**（`GET /?uploads`，列舉桶內未完成的分塊上傳）來找可續傳的 UploadId →
+  **桶層級**請求 → 子賬號只有物件層級權限時就 `403 AccessDenied`（`Resource: "/"`）。
+  實測對照（2026-11-28，同一組憑證）：`getBucket` **403**、`multipartInit` **OK**、
+  `multipartUpload` **OK** → 分塊上傳本身沒問題，卡在「列桶」那一步。
+  `cos-multipart.ts` 改走 `multipartInit` → `multipartUpload` → `multipartComplete` 三支
+  （**全是物件層級**），只要 `name/cos:PutObject` 權限就夠；8 MB／塊、逐塊重試 3 次。
+  `deploy.ts` 與 `publish-adb.ts` 共用這支（原本兩邊各自用 `sliceUploadFile`＋整檔 fallback，
+  fallback 會把整個檔讀進記憶體——300 MB 的大 adb 會很難看）。
+- **若想沿用 SDK 的 `sliceUploadFile`**：要另外給子賬號「列舉未完成分塊上傳」的桶層級權限：
+  ```json
+  {
+    "effect": "allow",
+    "action": ["name/cos:ListBucketMultipartUploads", "name/cos:ListMultipartUploadParts"],
+    "resource": ["qcs::cos:ap-guangzhou:uid/<APPID>:<BUCKET>"]
+  }
+  ```
+  （資源要寫**桶本身**、不能只寫 `/*`；因為那個請求的路徑是 `/`。）
+  但權限範圍比「寫物件」大不少（能列舉整桶），自製分塊上傳不需要這些。
+
+**大 adb（數百 MB）與 30 MB 限制**：`publish-adb.ts` 仍照舊**預設不傳 >30 MB 的檔**
+（`--allow-large` 才放行）——那是**伺服器流量政策**（1 TB／月），不是技術限制。
+走 COS 之後技術上已能穩穩傳幾百 MB（分段＋續傳都實測過），
+但要不要放寬 30 MB 這條線屬於流量政策，**要作者裁**；本輪未擅自改。
+
+**`--pull-primary`（大 adb 在海外慢線上的做法）**：本機只把檔直推**鏡像 nissaya.cn**
+（法師用的下載入口），主站 shutonggui.cn 不從本機收檔，改由**站端 `curl` 向鏡像公網拉齊**
+（`.tmp` → `chmod 644` → `mv -f` → 站端 `sha256sum` 對本機複驗）。實測依據：2026-11-27 本機直推
+主站 26 MB 只有 ~13–15 kB/s（約 35 分鐘，中途還斷線重推兩次）；站端對站端同一檔 2.2 MB 兩三秒就到，
+且拉回來的 sha256 與本機逐字相同（`13j.adb` → `5eacedd292c1ef29…`）。
+
+- 與 `deploy.ts` 的關係：`deploy.ts` 的海外預設（鏡像先推＝發佈成功、主站 curl 拉）只管
+  www／exe／versions.json 那一組，**`.adb` 本體不在它的 pull 集內**（`deploy.ts` 第 707 行註明），
+  所以大 adb 要用這支的 `--pull-primary`。
+- 主站沒有 `curl` 時自動**退回本機直推**（會印 `! 主站沒有 curl`），不會靜默失敗。
+- 不可與 `--primary-only` 併用（鏡像不在目標內就無處可拉，直接報錯退出）。
+- 已一致時印 `= <檔> 已是最新`，不重複拉；`--force` 才会重拉。
 
 ### 7.1 程式裡的「資料庫更新」（2026-10-29）
 

@@ -58,6 +58,8 @@
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
+// COS 上傳：改用 cos-multipart.ts 的自製分塊上傳（不列桶、不需 ListBucketMultipartUploads 權限）
+import { loadCos as loadCosCfg, cosPut as cosPutFile } from './cos-multipart';
 
 const ROOT = resolve(import.meta.dir, '../..');
 const LOCAL = resolve(ROOT, '.local');
@@ -637,39 +639,18 @@ async function pullTarget(t: Target, base: string): Promise<void> {
 interface CosCfg { put: any; get: any; bucket: string; region: string }
 
 async function loadCos(): Promise<CosCfg | null> {
-  const p = resolve(LOCAL, 'cos.env');
-  if (!existsSync(p)) return COS_FORCE ? die('--cos 需要 ' + p + '（COS_SECRET_ID／COS_SECRET_KEY／COS_BUCKET）') : null;
-  const e: Record<string, string> = {};
-  for (const line of readFileSync(p, 'utf8').split(/\r?\n/)) {
-    const m = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
-    if (m) e[m[1].toUpperCase()] = m[2].trim().replace(/^["']|["']$/g, '');
-  }
-  if (!e.COS_SECRET_ID || !e.COS_SECRET_KEY || !e.COS_BUCKET) {
-    if (COS_FORCE) die(p + ' 的 COS_SECRET_ID／COS_SECRET_KEY／COS_BUCKET 有空值');
+  const cfg = await loadCosCfg();
+  if (!cfg) {
+    if (COS_FORCE) die('--cos 需要 .local/cos.env（COS_SECRET_ID／COS_SECRET_KEY／COS_BUCKET）');
     console.log('· .local/cos.env 不完整 → 主站改向鏡像公網拉齊');
     return null;
   }
-  const COS = ((await import('cos-nodejs-sdk-v5')) as any).default;
-  // 加速域名必須由 SDK 自己組 host 並配套簽名（UseAccelerate）；事後換域名會 SignatureDoesNotMatch。
-  return {
-    put: new COS({ SecretId: e.COS_SECRET_ID, SecretKey: e.COS_SECRET_KEY, UseAccelerate: true }),
-    get: new COS({ SecretId: e.COS_SECRET_ID, SecretKey: e.COS_SECRET_KEY }),
-    bucket: e.COS_BUCKET,
-    region: e.COS_REGION || 'ap-guangzhou',
-  };
+  return cfg;
 }
 
-/** 上傳一個本機檔到桶：先走分塊上傳（大檔不進記憶體），不行再整檔 putObject。 */
+/** 上傳一個本機檔到桶：走 cos-multipart.ts 的**自製分塊上傳**（不列桶）。 */
 async function cosPut(cfg: CosCfg, key: string, file: string): Promise<void> {
-  const base = { Bucket: cfg.bucket, Region: cfg.region, Key: key };
-  try {
-    await new Promise<void>((res, rej) => cfg.put.sliceUploadFile({ ...base, FilePath: file }, (e: unknown) => (e ? rej(e) : res())));
-    return;
-  } catch (e) {
-    console.log('  · sliceUploadFile 失敗（' + JSON.stringify(e).slice(0, 160) + '）→ 改整檔 putObject');
-  }
-  await new Promise<void>((res, rej) => cfg.put.putObject({ ...base, Body: readFileSync(file) },
-    (e: unknown) => (e ? rej(new Error('putObject ' + key + '：' + JSON.stringify(e).slice(0, 200))) : res())));
+  await cosPutFile(cfg, key, file);
 }
 
 /** 站上下內網用的 15 分鐘預簽名 GET（普通廣州域名，站上解析到 169.254.*＝內網）。 */
