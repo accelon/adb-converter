@@ -13,9 +13,8 @@ const LOCAL = resolve(ROOT, '.local');
 const PLINK = 'C:\\Program Files\\PuTTY\\plink.exe';
 const PSCP = 'C:\\Program Files\\PuTTY\\pscp.exe';
 // [本機路徑(相對 adb-converter 根), 遠端路徑(相對 docroot/)]，先 exe 後 versions
+// 12-01 第二輪：鏡像 exe/versions 已新（deploy 傳過），補 zip×2＋fuyan.html
 const FILES: Array<[string, string]> = [
-  ['build/pkg/accelon26.exe', 'accelon26.exe'],
-  ['accelon3/versions.json', 'versions.json'],
   ['www/accelon26.zip', 'accelon26.zip'],
   ['www/releases/accelon26-2026-12-01.zip', 'releases/accelon26-2026-12-01.zip'],
   ['www/adb/fuyan.html', 'adb/fuyan.html'],

@@ -79,9 +79,12 @@
     --tag-text-5: hsl(275 60% 76%);
     --tag-text-6: hsl(330 60% 74%);
     --tag-text-7: hsl(25 80% 68%);
-    /* 偈頌（厚觀法師 2026-11-30 425／426）：固定深藍底＋淺色字，不隨科判層級變色。
-       四個主題各給一支對比足夠的深藍（暗色主題上白字、淺色主題上白字照樣清楚）。 */
-    --verse-bg: hsl(220 72% 42%); --verse-fg: #f7faff;
+    /* 偈頌（厚觀法師 2026-11-30 425／426 → 2026-12-02 450 五定案）：法師在小騰給的
+       「青綠／藍」兩版裡選了**藍**，就是這支淺藍底＋深藍字（作者 2026-12-02 裁示
+       「就按照法師的意見改」）。四個主題同一支色，法師換主題也不會找不到；
+       不用深藍底白字，是因為它跟「選取起來的那塊」太像（作者 2026-12-01 20:0x 的顧慮），
+       淺底深字同時避開了這個問題、又是法師要的那個藍。 */
+    --verse-bg: #82a8ea; --verse-fg: #14233f;
   }
 
   /* ---- 主題（作者 2026-10-18）---------------------------------------------
@@ -112,7 +115,8 @@
     --tag-text-0: hsl(0 60% 40%); --tag-text-1: hsl(48 75% 30%); --tag-text-2: hsl(110 50% 30%);
     --tag-text-3: hsl(165 60% 26%); --tag-text-4: hsl(220 65% 40%); --tag-text-5: hsl(275 55% 38%);
     --tag-text-6: hsl(330 60% 38%); --tag-text-7: hsl(25 75% 34%);
-    --verse-bg: hsl(224 74% 32%); --verse-fg: #ffffff;
+    /* 偈頌：法師 2026-12-02 450 五選定的那支藍，四個主題同一支（見 :root 那條註解） */
+    --verse-bg: #82a8ea; --verse-fg: #14233f;
   }
   html[data-theme="eye"] {
     --bg: #eaf1e2; --panel: #e2ecd8; --panel2: #d8e5cc; --line: #c3d3b6;
@@ -139,7 +143,7 @@
     --tag-text-0: hsl(0 50% 34%); --tag-text-1: hsl(48 65% 26%); --tag-text-2: hsl(110 40% 26%);
     --tag-text-3: hsl(165 50% 23%); --tag-text-4: hsl(220 50% 34%); --tag-text-5: hsl(275 45% 32%);
     --tag-text-6: hsl(330 50% 32%); --tag-text-7: hsl(25 60% 28%);
-    --verse-bg: hsl(222 66% 32%); --verse-fg: #ffffff;
+    --verse-bg: #82a8ea; --verse-fg: #14233f;
   }
   /* 秋黃（作者 2026-10-22）：黃棕紙色；和春綠一樣是淺色主題 */
   html[data-theme="autumn"] {
@@ -167,7 +171,7 @@
     --tag-text-0: hsl(20 65% 32%); --tag-text-1: hsl(45 75% 27%); --tag-text-2: hsl(75 50% 27%);
     --tag-text-3: hsl(150 40% 25%); --tag-text-4: hsl(205 50% 32%); --tag-text-5: hsl(280 40% 33%);
     --tag-text-6: hsl(330 50% 32%); --tag-text-7: hsl(0 55% 32%);
-    --verse-bg: hsl(216 62% 32%); --verse-fg: #ffffff;
+    --verse-bg: #82a8ea; --verse-fg: #14233f;
   }
   /* 梵字字型（作者 2026-10-31）：建置時把 CBETA Siddam／Ranjana 的 WOFF2
      以 data URI 插進來（ts/tools/page-build.ts）。只涵蓋 U+100000–10FFFD
@@ -1185,7 +1189,11 @@
   .lineText .h[data-tag="小節"],
   .lineText .h[data-tag="小項"],
   .lineText .h[data-tag="子項"],
-  .lineText .h[data-tag="孫項"] {
+  .lineText .h[data-tag="孫項"],
+  .lineText .h[data-tag="曾項"] {
+    /* 厚觀法師 2026-12-02 450 二：「（1）與（2）（3）對齊、**A、B 對齊**」——《成佛之道》
+       的 A、B 是（1）下面的再一層科判（曾項），照同一條反白規則畫，才不會看起來像散在內文裡。
+       這一層之前只有《法華》系用 `lv=` 走過，反白名單裡沒有它。 */
     /* 厚觀法師 2026-11-30 426 二樣本 → 2026-12-01 440 回「正確」並定判準、442 給出
        「三十二個字」界線，作者 2026-12-01 11:1x 裁示「accelon26 逕改＋連程式發版」：
        《成佛之道講義》實際在用的 小節／小項／子項／孫項（發版時 1,395 條）正式納入反白，
@@ -1212,7 +1220,8 @@
   .lineText .h[data-tag="小節"] .noteRef,
   .lineText .h[data-tag="小項"] .noteRef,
   .lineText .h[data-tag="子項"] .noteRef,
-  .lineText .h[data-tag="孫項"] .noteRef {
+  .lineText .h[data-tag="孫項"] .noteRef,
+  .lineText .h[data-tag="曾項"] .noteRef {
     /* 2026-12-01：這四層也進反白了，《中論講義》有 255 條、《十住毘婆沙論講義》14 條
        的注號就包在科判裡，比照上條一起提反差。 */
     color: var(--bg);
@@ -1226,7 +1235,8 @@
   .lineText .h[data-tag="小節"] .noteRef:hover,
   .lineText .h[data-tag="小項"] .noteRef:hover,
   .lineText .h[data-tag="子項"] .noteRef:hover,
-  .lineText .h[data-tag="孫項"] .noteRef:hover {
+  .lineText .h[data-tag="孫項"] .noteRef:hover,
+  .lineText .h[data-tag="曾項"] .noteRef:hover {
     color: var(--bg);
     text-decoration: underline;
   }

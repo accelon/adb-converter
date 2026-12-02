@@ -136,3 +136,32 @@ export function isNoIndent(m: VaPaMapper | null | undefined): boolean {
 export function setNoIndent(m: VaPaMapper, on: boolean): void {
   noIndentCache.set(m, !!on);
 }
+
+/**
+ * 科判條要不要按層級往內縮 —— 同樣**由書稿的 `<集>` 旗標決定**（厚觀法師 2026-12-02 450 二：
+ * 「（一）與（二）對齊、1、2、3、4 對齊、（1）（2）（3）對齊、A、B 對齊。**但你沒有縮排，
+ * 科判階層看不出來**，所以常亂掉又找不到！請照我原書編排」）。
+ *
+ *     <集 c="noindent kepanindent">福嚴講義</集>
+ *
+ * `noindent` 講的是**正文**頂格（法師的紙本正文不空兩格）；`kepanindent` 講的是**科判條**
+ * 依層級縮排，兩件事分開，所以正文照舊頂格、科判照層級往內縮。沒宣告的庫一個像素都不動
+ * （法華那一系已有 `lv=` 層號，走原本那條路，不受這個旗標影響）。
+ */
+const kepanIndentCache = new WeakMap<VaPaMapper, boolean>();
+
+export async function detectKepanIndent(m: VaPaMapper): Promise<boolean> {
+  const v = collectionFlags(await headText(m)).includes('kepanindent');
+  kepanIndentCache.set(m, v);
+  return v;
+}
+
+/** 這個庫宣告了 `c="kepanindent"` 嗎（沒偵測過 → false，之後會補上） */
+export function isKepanIndent(m: VaPaMapper | null | undefined): boolean {
+  return !!m && kepanIndentCache.get(m) === true;
+}
+
+/** 測試／診斷用：直接指定 */
+export function setKepanIndent(m: VaPaMapper, on: boolean): void {
+  kepanIndentCache.set(m, !!on);
+}

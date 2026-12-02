@@ -85,6 +85,31 @@ export const EXAMPLE_TAGS = new Set(['例', '_例']);
  */
 export const NON_TREE_TIERS = new Set(['表科']);
 
+/**
+ * 會畫成「反白科判條」的層級（厚觀法師 2026-11-12／11-30／12-01 定案，與 template 裡
+ * `.lineText .h[data-tag=…]` 那組選取器同一份名單）。章／小章／節是書的大標題，走大字、
+ * 不在這一組，所以也不參與層級縮排的基準。
+ */
+export const KEPAN_BAR_TIERS = new Set(
+  ['項', '目', '小目', '細目', '小節', '小項', '子項', '孫項', '曾項'],
+);
+
+/**
+ * 這一庫「最淺的反白科判」在第幾層（厚觀法師 2026-12-02 450 二：科判要看得出差層）。
+ * 以它為基準，科判條才不會整排往內縮一大塊——《成佛之道》的「八、」是這一層的最上層，
+ * 紙本就靠左，所以它 0em，下面的（一）／1、／（1）／A、 才一層一層往內。
+ */
+const barBaseCache = new WeakMap<RenderContext, number>();
+export function kepanBarBase(ctx: RenderContext): number {
+  const hit = barBaseCache.get(ctx);
+  if (hit !== undefined) return hit;
+  let base = Number.POSITIVE_INFINITY;
+  for (const [tag, d] of ctx.depthOf) if (KEPAN_BAR_TIERS.has(tag)) base = Math.min(base, d);
+  const v = Number.isFinite(base) ? base : 0;
+  barBaseCache.set(ctx, v);
+  return v;
+}
+
 /** 找下一個 tag 的 `>`，但跳過屬性引號內的 `>`（`<彈 t="…<x>…">` 才不會被切斷）。 */
 function findTagEnd(text: string, from: number): number {
   let quote = '';
@@ -506,6 +531,17 @@ export interface RenderOptions {
    */
   indent?: boolean;
   /**
+   * 科判條要不要依層級往內縮（厚觀法師 2026-12-02 450 二：「（一）與（二）對齊、1、2、3、4
+   * 對齊、（1）（2）（3）對齊、A、B 對齊。**但你沒有縮排，科判階層看不出來**，所以常亂掉
+   * 又找不到！請照我原書編排」）。
+   *
+   * 預設 false——沒宣告的庫一個像素都不動。開啟時以**這一庫最淺那一層反白科判**為基準
+   * （`kepanBarBase`），每往下一層 +0.9em，所以「八、」照紙本靠左、它下面的（一）→1、→
+   * （1）→A、 一層比一層往內，同層自然對齊。帶 `lv=` 層號的庫（法華系）照原本那條路走，
+   * 不受這個旗標影響。
+   */
+  kepanIndent?: boolean;
+  /**
    * 「深度 → 本文上方幾級」（作者 2026-10-18）。`renderPageBlocks` 會依**這一頁**出現的
    * 標題深度算好：最深的那一層＝+1 級，往上一層再 +1 …… 所以同一個標題（例如「甲」）
    * 在不同頁面可以有不同大小，和本文之間是平緩的階梯，不會突然變成大字。
@@ -659,7 +695,7 @@ export class Accelon3Renderer {
   private sawSegMid = false;
   /** `<段 n>` 之前都是標題：切在這裡（見 RenderedLine.split） */
   private splitAt: number | null = null;
-  private readonly opts: Required<Pick<RenderOptions, 'hardBreaks' | 'headScale' | 'pageMarks' | 'indent'>> & {
+  private readonly opts: Required<Pick<RenderOptions, 'hardBreaks' | 'headScale' | 'pageMarks' | 'indent' | 'kepanIndent'>> & {
     marks: { text: string; hue: number }[];
     convert: ((s: string) => string) | null;
     primary: string;
@@ -677,6 +713,7 @@ export class Accelon3Renderer {
       headScale: opts.headScale !== false,
       pageMarks: opts.pageMarks !== false,
       indent: opts.indent !== false,
+      kepanIndent: opts.kepanIndent === true,
       depthSteps: opts.depthSteps ?? null,
       // 長的關鍵字先比對，才不會被短的切碎
       marks: [...(opts.marks ?? [])].filter((m) => m.text).sort((a, b) => b.text.length - a.text.length),
@@ -809,7 +846,12 @@ export class Accelon3Renderer {
     const color = custom?.color || colorOverride || `var(--tag-text-${tagChromaIndex(tag, depth, this.ctx)})`;
     // `lv` 的兩件事：左縮進（每層 0.9em，最多 12em，19 層也不會把版面擠爆）與色號。
     const lvColor = lvl ? (custom?.color || `var(--tag-text-${(lvl - 1) % 8})`) : color;
-    const indent = lvl && lvl > 1 ? `padding-left:${Math.min(12, (lvl - 1) * 0.9).toFixed(1)}em;` : '';
+    // 層級縮排的「第幾層」：有 `lv` 照 lv（法華系 19 層，作者 2026-11-15 方案丙）；沒有 `lv`
+    // 而這一庫宣告了 `kepanindent`，就照「反白科判條的相對層級」算（厚觀法師 2026-12-02 450 二）。
+    // 兩者都只動 padding-left，**字級與顏色一律不變**——法師這輪要的是階層看得出來，不是新配色。
+    const step = lvl ? (lvl > 1 ? lvl - 1 : 0)
+      : (this.opts.kepanIndent && KEPAN_BAR_TIERS.has(tag) ? Math.max(0, depth - kepanBarBase(this.ctx)) : 0);
+    const indent = step > 0 ? `padding-left:${Math.min(12, step * 0.9).toFixed(1)}em;` : '';
     const lvAttr = lvl ? ` data-lv="${lvl}"` : '';
     // 作者 2026-11-15（方案丙）：科判層號 `lv="1..19"`。
     // 《法華經講義》的科判是「甲一、乙一…子一、丑一…」共 19 層，比資料庫的標籤層級

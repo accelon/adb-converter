@@ -19,7 +19,7 @@ import { kwMarks } from './kw-marks';
 import { highlightWordIn } from './word-hl';
 import { getUserId } from './user-id';
 import { displayConverter, type SimMode } from './lossless';
-import { isDictDb, isNoIndent } from './db-kind';
+import { isDictDb, isNoIndent, isKepanIndent } from './db-kind';
 import { diffPage, discardPage, hasEditsInRange, onEditsChange, pageEditAt, pageKey, sessionFor as editSessionFor, stagePage, type DbEditSession, type PageEdit } from './edit-session';
 import { SHORT_DB_NAMES } from './short-titles';
 import { charDiff } from './char-diff';
@@ -2355,6 +2355,9 @@ function renderDoc(s: DocSession): void {
       // 段首縮排：**由書稿的 `<集 c="noindent">` 決定，不看庫名**（作者 2026-11-14）。
       // 《福嚴講義》紙本正文頂格（厚觀法師 2026-11-14）、其他書照舊空兩格（陳裕文 2026-11-13）。
       indent: !isNoIndent(ctx?.mapper ?? null),
+      // 科判條按層級縮排：由書稿 `<集 c="kepanindent">` 決定（厚觀法師 2026-12-02 450 二
+      // 「但你沒有縮排，科判階層看不出來」）。與上一條分開：正文照紙本頂格、科判照層級往內縮。
+      kepanIndent: isKepanIndent(ctx?.mapper ?? null),
       termMode: termModeOf(),
     });
   const rows = renderBlocks(blocks, s);

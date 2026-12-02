@@ -10,7 +10,7 @@ import {
   AdbReader, BlobIO, CLASS_LABELS,
   type AdbHeader, type Container, type DocRow, type TokenRow, type AdbSource } from './adb';
 import { VaPaMapper, parseAttrs } from './vapa';
-import { detectDictDb, detectNoIndent } from './db-kind';
+import { detectDictDb, detectNoIndent, detectKepanIndent } from './db-kind';
 import {
   SearchSession, searchSummary, loadTrees, loadTree, buildTree, flattenTree, parseScope, loadInstanceAttrs,
   type SearchResult, type TreeNode, type SearchTree,
@@ -220,6 +220,8 @@ export async function openFile(file: AdbSource): Promise<'opened' | 'existing' |
     await detectDictDb(mapper);
     // 段首縮不縮排＝書稿 `<集 c="noindent">` 決定（作者 2026-11-14）
     await detectNoIndent(mapper);
+    // 科判條按不按層級縮排＝書稿 `<集 c="kepanindent">`（厚觀法師 2026-12-02 450 二）
+    await detectKepanIndent(mapper);
     const t2b = performance.now();
     const anchorCount = await mapper.loadAnchors();
     void anchorCount;                      // kept for the meta pane / diagnostics
