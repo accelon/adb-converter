@@ -1201,9 +1201,13 @@ async function renderConcept() {
   }
   const q = ($('#conceptQuery') as HTMLInputElement | null)?.value ?? '';
   const needle = q.trim();
-  const hit: ConceptItem[] = needle ? cp.items.filter((it) => it.canon.includes(needle)) : cp.items;
+  // 清單只收「有共現相關」的概念（作者 2026-12-03）：無 related ＝本頁死條目
+  // （實測恰為 比丘/大乘/歡喜/清淨 這類泛用大詞——夥伴全被 lift 濾光）。
+  const hasRel = (i: number): boolean => (cp.related[i]?.length ?? 0) > 0;
+  const pool = cp.items.filter((_, i) => hasRel(i));
+  const hit: ConceptItem[] = needle ? pool.filter((it) => it.canon.includes(needle)) : pool;
   if (meta) {
-    meta.textContent = `概念 ${fmtInt(cp.items.length)} 筆`
+    meta.textContent = `概念 ${fmtInt(pool.length)} 筆有相關（全庫 ${fmtInt(cp.items.length)}）`
       + (needle ? `；「${needle}」符合 ${fmtInt(hit.length)} 筆` : '（依提及量排序；點概念看相關）');
   }
   if (!list) return;
