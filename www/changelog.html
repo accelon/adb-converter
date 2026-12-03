@@ -85,17 +85,18 @@
 <main class="wrap">
   <h1>更新說明</h1>
   <p class="lead">accelon26 每個版本改了什麼；最新版是 <b>2026-12-04</b>。</p>
-  <div class="latest">最新版 <b>2026-12-04</b><span>·</span><span>2026-12-04 00:17 北京時間</span></div>
+  <div class="latest">最新版 <b>2026-12-04</b><span>·</span><span>2026-12-04 01:07 北京時間</span></div>
   <div class="actions">
     <a class="btn" href="index.html#install">下載最新版</a>
     <a class="btn ghost" href="index.html">回首頁</a>
   </div>
 
       <article class="ver" id="d-2026-12-04">
-        <h2>2026-12-04<span class="build">2026-12-04 00:17 北京時間</span></h2>
+        <h2>2026-12-04<span class="build">2026-12-04 01:07 北京時間</span></h2>
         
         <ul>
         <li>搜尋框新增「關鍵字展開」圖示鈕（𖣠）：點一下在關／聯集間切換，取代原「展開：…」下拉，讓輸入區更寬。</li>
+        <li>修正關鍵字展開後「命中數反而變少」的錯覺：展開成並集時改用寬鬆的 maxHits／docLimit，讓「份（文件數）／筆（命中數）」如實反映整個 OR 並集（如搜「比丘」再展開→份與筆都會增加，不再被預設上限截斷成低於單詞）。</li>
         </ul>
       </article>
 

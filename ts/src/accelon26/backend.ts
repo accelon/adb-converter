@@ -158,15 +158,20 @@ export async function searchAutoVia(
   session: SearchSession,
   io: AdbIO | null | undefined,
   query: string,
+  opts?: { maxHits?: number; docLimit?: number },
 ): Promise<SearchResult> {
   const parsed = parseQuery(query);
   const complex = parsed.hasOperators || parsed.wildcard || parsed.clauses.length > 1;
+  // 預設與舊行為完全相同（typeahead 熱路徑的 5000／300 上限是刻意的效能閘）；
+  // 只有呼叫端明確要「把整個並集算準」時（如關鍵字展開）才傳較大的值放寬。
+  const maxHits = opts?.maxHits ?? 5000;
+  const docLimit = opts?.docLimit ?? 300;
   const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
   if (!complex) {
-    const { clauses } = await queryBackend(session, io, query, 5000);
-    return session.singleResult(parsed, clauses, 5000, t0);
+    const { clauses } = await queryBackend(session, io, query, maxHits);
+    return session.singleResult(parsed, clauses, maxHits, t0);
   }
-  const m = await searchMultiVia(session, io, query);
+  const m = await searchMultiVia(session, io, query, maxHits, docLimit);
   return {
     query,
     tokens: m.clauses.flatMap((c) => c.tokens.map((t) => ({ token: t, block: -1, postings: [] as number[] }))),

@@ -53,6 +53,11 @@ let activeGroup = -1;
  */
 const SNIPPET_LIMIT = 30;
 
+// 關鍵字展開（並集）時放寬 maxHits／docLimit，讓「展開後」如實反映整個 OR 並集，
+// 不會因 typeahead 預設上限（5000／300）而出現「展開後筆數反而更少」的假象。
+// 取一個遠大於語料分段數的值＝實質上不設限；展開詞是策展別稱，postings 量可控。
+const EXPAND_UNION_LIMIT = 1_000_000;
+
 let snippetShown = SNIPPET_LIMIT;
 
 /** when a node's 命中數 was clicked, the 摘要 pane is scoped to that node */
@@ -142,12 +147,14 @@ async function runSearch(query: string, opts: { subtoken?: boolean } = {}) {
   // 「聯集／正名」才生效（預設 off＝行為與舊版完全相同）。空白分隔的詞＝OR，
   // 「聯集」＝把同族別稱並排、「正名」＝換成族頭詞；展開結果顯示在摘要提示裡。
   const expMode = getExpandMode();
+  let expanded = false;
   if (expMode !== 'off' && reader) {
     const exp = await loadExpand(reader);
     if (exp) {
       const ex = expandQuery(qq, exp, expMode);
       if (ex !== qq) {
         qq = ex;
+        expanded = true;
         glossNote = (glossNote ? glossNote + ' ' : '') +
           `（${expMode === 'union' ? '聯集' : '正名'}「${q}」→ ${ex}）`;
       }
@@ -180,8 +187,14 @@ async function runSearch(query: string, opts: { subtoken?: boolean } = {}) {
       res.query = q;
     }
   } else {
-    // searchAuto: 單一詞組走舊引擎，多詞組／運算子走 BM25
-    res = await searchAutoVia(session, reader?.io ?? null, qq);
+    // searchAuto: 單一詞組走舊引擎，多詞組／運算子走 BM25。
+    // 關鍵字展開真正改變查詢時（1→N 詞、OR 並集），用寬鬆上限把並集算準：
+    // 否則會沿用 typeahead 的 maxHits=5000／docLimit=300，讓「展開後」的
+    // 「份／筆」反而低於「展開前」的單詞數（作者 2026-12-04 修的假性變少）。
+    res = await searchAutoVia(
+      session, reader?.io ?? null, qq,
+      expanded ? { maxHits: EXPAND_UNION_LIMIT, docLimit: EXPAND_UNION_LIMIT } : undefined,
+    );
   }
   for (const h of hans.slice(1)) {
     if (!res.missing.length) break;
