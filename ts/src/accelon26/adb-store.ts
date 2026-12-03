@@ -28,6 +28,7 @@ interface StoreRow {
   date: string;
   notes: string[];
   installed: boolean;
+  hidden: boolean;
   phase: 'idle' | 'downloading' | 'done' | 'error';
   received: number;
   total: number;
@@ -41,6 +42,8 @@ let error = '';
 let source = '';
 let manifestBase = '';
 let rows: StoreRow[] = [];
+/** 檔名查詢（作者 2026-12-02）：空白時只列公開的庫；輸入檔名可叫出未公開（hidden）的庫。 */
+let find = '';
 
 const baseName = (p: string): string => p.split(/[\\/]/).pop() ?? p;
 const installedFiles = (): Set<string> =>
@@ -60,10 +63,23 @@ function render(): void {
   const sub = $('#adbStoreSub');
   const status = $('#adbStoreStatus');
   if (!list) return;
+  const q = find.trim().toLowerCase();
+  // 防枚舉（作者 2026-12-02）：至少 3 個字元才開始找；不足 3 個字元時，只有「完全符合檔名」才顯示。
+  const exact = q
+    ? rows.filter((r) => r.file.toLowerCase() === q || r.file.toLowerCase().replace(/\.adb$/i, '') === q)
+    : [];
+  const tooShort = !!q && q.length < 3 && !exact.length;
+  const visible = !q
+    ? rows.filter((r) => !r.hidden)
+    : tooShort ? []
+      : exact.length ? exact
+        : rows.filter((r) => r.file.toLowerCase().includes(q) || r.name.toLowerCase().includes(q));
   if (sub) {
     sub.textContent = loading ? '正在讀取清單…'
       : error ? error
-        : `來源：${source || '官網'} · ${rows.length} 個資料庫`;
+        : !q ? `來源：${source || '官網'} · ${visible.length} 個資料庫`
+          : tooShort ? '請至少輸入 3 個字元（或完整檔名）'
+            : `檔名查詢：${q} · ${visible.length} 個符合`;
   }
   if (loading) {
     list.innerHTML = '<p class="dim">正在探測鏡像並讀取清單…</p>';
@@ -75,15 +91,19 @@ function render(): void {
     if (status) status.textContent = '';
     return;
   }
-  if (!rows.length) {
-    list.innerHTML = '<p class="dim">清單裡沒有資料庫。</p>';
+  if (!visible.length) {
+    list.innerHTML = tooShort
+      ? '<p class="dim">請至少輸入 3 個字元，或輸入完整 adb 檔名（例如 fgdict.adb）再查。</p>'
+      : q
+        ? `<p class="dim">清單裡沒有檔名符合「${escapeHtml(find.trim())}」的資料庫。</p>`
+        : '<p class="dim">清單裡沒有資料庫。</p>';
     if (status) status.textContent = '';
     return;
   }
   list.innerHTML = '<table class="dbPickTable adbStoreTable"><thead><tr>'
     + '<th>資料庫</th><th>檔案</th><th>大小</th><th>版本</th><th>狀態</th>'
     + '</tr></thead><tbody>'
-    + rows.map((r) => {
+    + visible.map((r) => {
       const pct = r.total > 0 ? Math.min(100, Math.round((r.received / r.total) * 100)) : 0;
       let action = '';
       if (r.installed) action = '<span class="adbStoreInstalled">已安裝</span>';
@@ -94,8 +114,9 @@ function render(): void {
         ? `<div class="adbStoreProg"><i style="width:${pct}%"></i></div>`
         : r.phase === 'error' ? `<div class="adbStoreErr">${escapeHtml(r.error ?? '下載失敗')}</div>`
           : r.notes.length ? `<div class="adbStoreNote">${escapeHtml(r.notes[0])}</div>` : '';
+      const badge = r.hidden ? '<span class="adbStoreHidden">未公開</span>' : '';
       return `<tr class="adbStoreRow" data-file="${escapeHtml(r.file)}">`
-        + `<td><b>${escapeHtml(r.name)}</b>${note}</td>`
+        + `<td><b>${escapeHtml(r.name)}</b>${badge}${note}</td>`
         + `<td class="adbStoreFile">${escapeHtml(r.file)}</td>`
         + `<td class="adbStoreSize">${fmtBytes(r.size)}</td>`
         + `<td class="adbStoreDate">${escapeHtml(fmtDate(r.date))}</td>`
@@ -110,8 +131,8 @@ function render(): void {
     };
   });
   if (status) {
-    const done = rows.filter((r) => r.installed || r.phase === 'done').length;
-    status.textContent = `已安裝或已下載 ${done}／${rows.length}`;
+    const done = visible.filter((r) => r.installed || r.phase === 'done').length;
+    status.textContent = `已安裝或已下載 ${done}／${visible.length}`;
   }
 }
 
@@ -146,7 +167,7 @@ async function load(): Promise<void> {
     if (mirrorMode() === 'auto') {
       try { await desktopSetUpdateMirror(best.base); } catch { /* 仍用剛抓到的清單 */ }
     }
-    let m: { dbs?: Array<Record<string, unknown>> };
+    let m: { dbs?: Array<Record<string, unknown>>; hidden?: Array<Record<string, unknown>> };
     try {
       m = JSON.parse(text) as typeof m;
     } catch {
@@ -154,7 +175,7 @@ async function load(): Promise<void> {
       return;
     }
     const installed = installedFiles();
-    rows = (m.dbs ?? []).filter((d) => typeof d?.file === 'string' && d.file).map((d) => {
+    const toRow = (d: Record<string, unknown>, hidden: boolean): StoreRow => {
       const file = String(d.file);
       const size = Number(d.size) || 0;
       const notes = Array.isArray(d.notes) ? d.notes.map(String) : [];
@@ -166,11 +187,19 @@ async function load(): Promise<void> {
         date: String(d.buildTime || d.date || ''),
         notes,
         installed: installed.has(file.toLowerCase()),
+        hidden: hidden || !!d.hidden,
         phase: 'idle' as const,
         received: 0,
         total: size,
       };
-    });
+    };
+    rows = [
+      ...(m.dbs ?? []).filter((d) => typeof d?.file === 'string' && d.file)
+        .map((d) => toRow(d, false)),
+      // 未公開的庫另外放（作者 2026-12-02）：預設不顯示，輸入檔名才叫出來。
+      ...(m.hidden ?? []).filter((d) => typeof d?.file === 'string' && d.file)
+        .map((d) => toRow(d, true)),
+    ];
   } catch (e) {
     error = '讀取失敗：' + String((e as Error)?.message ?? e);
   } finally {
@@ -235,6 +264,9 @@ async function download(row: StoreRow): Promise<void> {
 
 export function openAdbStore(): void {
   open = true;
+  find = '';
+  const findEl = $('#adbStoreFind') as HTMLInputElement | null;
+  if (findEl) findEl.value = '';
   const back = $('#adbStoreBackdrop');
   const box = $('#adbStoreBox');
   if (back) back.hidden = false;
@@ -255,7 +287,17 @@ export function initAdbStore(): void {
   setAdbStoreHandler(openAdbStore);
   $('#adbStoreClose')?.addEventListener('click', closeAdbStore);
   $('#adbStoreBackdrop')?.addEventListener('click', closeAdbStore);
-  $('#adbStoreRefresh')?.addEventListener('click', () => { if (!loading) void load(); });
+  // 作者 2026-12-02：取消「重新整理」，改成檔名輸入區——打檔名就顯示（連未公開的庫也顯示）。
+  const findEl = $('#adbStoreFind') as HTMLInputElement | null;
+  if (findEl) {
+    findEl.addEventListener('input', () => {
+      find = findEl.value;
+      if (!loading) render();
+    });
+    findEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); find = findEl.value; if (!loading) render(); }
+    });
+  }
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && open && !$('#adbStoreBox')?.hidden) {
       e.preventDefault();

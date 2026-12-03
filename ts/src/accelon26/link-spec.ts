@@ -41,9 +41,13 @@ export interface NodeLinkSpec {
 
 export type LinkSpec = EntryLinkSpec | XrefLinkSpec | NodeLinkSpec;
 
-/** 這個 tag 是否屬於 link model。 */
+/** 這個 tag 是否屬於 link model。`連`（作者 2026-12-03）：與 `聯` 同語義的
+ *  人名／地名連結（鏈 authority.adb），外觀不同——正文原樣＋一條底線，
+ *  不縮字、不變色、無晶片（CSS `.plainLink`）。tokenizer 裡 `連` 本就是
+ *  zero-VA skip tag（與 `聯`/`术` 同列），內文可檢索、位址不位移。 */
 export function isLinkTag(name: string): boolean {
-  return name === '聯' || name === '_聯' || name === '_名' || name === '節聯' || name === '_節聯';
+  return name === '聯' || name === '_聯' || name === '_名' || name === '節聯' || name === '_節聯'
+    || name === '連' || name === '_連';
 }
 
 export function parseLinkSpec(name: string, get: (name: string) => string): LinkSpec | null {
@@ -65,7 +69,7 @@ export function parseLinkSpec(name: string, get: (name: string) => string): Link
     return { kind: 'entry', target: get('n'), newTab: true, homograph: get('a').trim() || undefined };
   }
 
-  if (tag !== '聯') return null;
+  if (tag !== '聯' && tag !== '連') return null;   // 連：規格與聯完全相同，只差外觀
 
   const xref = get('i');
   if (xref) {

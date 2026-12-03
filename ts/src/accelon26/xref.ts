@@ -472,86 +472,90 @@ async function addReverseFrom(
   const idx = await anchorIndex(r);
   const tagsC = r.containers.get('tags');
   if (!tagsC) return;
-  const av = await r.attributeValues('聯.i');
-  if (!av || !av.pointers) return;
   const tagNames = idx?.tags ?? tagsC.names;
   const listTag = async (name: string): Promise<number[]> => {
     const i = tagsC.names.indexOf(name);
     return i < 0 ? [] : await r.decodeBlockList('tags', i);
   };
-  const lianVas = idx?.lianVas ?? await listTag('聯');
-  if (!lianVas.length) return;                       // 真一條聯都沒有才退
   const bookVas = idx?.bookVas ?? await listTag('書');
-  // 同一批 <聯> 的 q 屬性（大正藏原文），用來把按鈕嵌到經文那一行（作者 2026-10-28）
-  const avq = await r.attributeValues('聯.q');
-  const lianTag = tagNames[(av.pointers[0] >>> 24) & 0xff];
-  const qByInst = new Map<number, string>();
-  if (avq?.pointers) {
-    for (let k = 0; k < avq.values.length; k++) {
-      const p = avq.pointers[k];
-      if (tagNames[(p >>> 24) & 0xff] !== lianTag) continue;
-      qByInst.set((p & 0xffffff) - 1, avq.values[k]);
-    }
-  }
   // 頁 VA → 頁碼（無頁庫 idx=null → 空表，pageId 降級為 ''）
   const pageByVa = new Map<number, string>();
   if (idx) for (let k = 0; k < idx.values.length; k++) pageByVa.set(idx.vas[(idx.pointers[k] & 0xffffff) - 1], idx.values[k]);
   const pageVas = [...pageByVa.keys()].sort((a, b) => a - b);
   const lastLE = (arr: number[], v: number): number => {
     let lo = 0, hi = arr.length - 1, ans = -1;
-    while (lo <= hi) { const mid = (lo + hi) >> 1; if (arr[mid] <= v) { ans = mid; lo = mid + 1; } else hi = mid - 1; }
+    while (lo <= hi) { let mid = 0; mid = (lo + hi) >> 1; if (arr[mid] <= v) { ans = mid; lo = mid + 1; } else hi = mid - 1; }
     return ans;
   };
-  for (let k = 0; k < av.values.length; k++) {
-    const val = av.values[k];
-    const q = val.indexOf('?');
-    if (q <= 0) continue;
-    const db = val.slice(0, q);
-    const anchor = val.slice(q + 1);
-    const ptr = av.pointers[k];
-    if (tagNames[(ptr >>> 24) & 0xff] !== '聯') continue;
-    const inst = (ptr & 0xffffff) - 1;
-    const va = lianVas[inst];
-    if (va == null) continue;
-    outLinked.add(db);
-    outLabels.set(r.header.dbname, r.header.dbcname || r.header.dbname);
-    const pi = lastLE(pageVas, va);
-    const bi = lastLE(bookVas, va);
-    const entry: RevEntry = {
-      src: r.header.dbname, db, va,
-      pageId: pi >= 0 ? pageByVa.get(pageVas[pi]) ?? '' : '',
-      bookVa: bi >= 0 ? bookVas[bi] : -1,
-      cite: '',
-      quote: '',
-      tq: qByInst.get(inst) ?? '',
-      targetPage: anchor,
-      entry: await entryLabelAt(r, va),
-    };
-    // 這一聯的顯示文字（例「五一‧一八五中」），回印順時用來塗紅
-    try {
-      const m = await mapperOf(r);
-      const dt = await m.docText(va, va + 700, 20);
-      const raw = dt.lines.join('');
-      const mm = /<聯[^>]*>([\s\S]*?)<\/聯>/.exec(raw);
-      if (mm) entry.cite = mm[1].replace(/<[^>]*>/g, '').trim();
-      // 聯後面的「…」引文，回印順時一起塗紅
-      const tail = mm ? raw.slice((mm.index ?? 0) + mm[0].length) : raw;
-      const qm = /「([^」]{8,240})」/.exec(tail) || /「([^」]{8,240})」/.exec(raw.slice(0, mm?.index ?? 0));
-      if (qm) entry.quote = qm[1].replace(/<[^>]*>/g, '').trim();
-    } catch { /* 取不到就算了 */ }
-    outAll.push(entry);
-    // 反鏈鍵必須剝掉 anchor 的 `#a-b` 窗綴（ybh v14+ 用 `i="taisho?頁欄#a-b"`，
-    //   shortPageId 的 $ 錨不吃帶 # 的串 → 建鍵與查表鍵不一致、反鏈恒為 0）。走 page-text 的
-    //   revPageKey／revPageWholeKey，與 reverseItemsForPage 查表側對稱。
-    const key = revPageKey(db, anchor);
-    const arr = outIndex.get(key);
-    if (arr) arr.push(entry); else outIndex.set(key, [entry]);
-    // 大正藏一頁有三欄（a/b/c）：讀者在 a 欄時，連到 b、c 欄的引文也該看得到，
-    // 所以另外用「頁」為鍵收一份（作者 2026-10-28）。
-    const pageKey = revPageWholeKey(db, anchor);
-    if (pageKey !== key) {
-      const parr = outIndex.get(pageKey);
-      if (parr) parr.push(entry); else outIndex.set(pageKey, [entry]);
+  // 反鏈吃兩種連結標籤：`聯`（大正引用）與 `連`（人名／地名 → authority，作者 2026-12-03）。
+  // 兩者規格同構（i="db?anchor" [+ q 引文]），只差外觀；逐標籤掃 attributes，併進同一張反鏈表。
+  for (const LINK of ['聯', '連']) {
+    const av = await r.attributeValues(`${LINK}.i`);
+    if (!av || !av.pointers) continue;
+    const lianVas = LINK === '聯' && idx?.lianVas ? idx.lianVas : await listTag(LINK);
+    if (!lianVas.length) continue;                   // 這個標籤一條都沒有 → 換下一個
+    // 同一批 <LINK> 的 q 屬性（目標庫原文），用來把按鈕嵌到經文那一行（作者 2026-10-28）
+    const avq = await r.attributeValues(`${LINK}.q`);
+    const lianTag = tagNames[(av.pointers[0] >>> 24) & 0xff];
+    const qByInst = new Map<number, string>();
+    if (avq?.pointers) {
+      for (let k = 0; k < avq.values.length; k++) {
+        const p = avq.pointers[k];
+        if (tagNames[(p >>> 24) & 0xff] !== lianTag) continue;
+        qByInst.set((p & 0xffffff) - 1, avq.values[k]);
+      }
+    }
+    for (let k = 0; k < av.values.length; k++) {
+      const val = av.values[k];
+      const q = val.indexOf('?');
+      if (q <= 0) continue;
+      const db = val.slice(0, q);
+      const anchor = val.slice(q + 1);
+      const ptr = av.pointers[k];
+      if (tagNames[(ptr >>> 24) & 0xff] !== LINK) continue;
+      const inst = (ptr & 0xffffff) - 1;
+      const va = lianVas[inst];
+      if (va == null) continue;
+      outLinked.add(db);
+      outLabels.set(r.header.dbname, r.header.dbcname || r.header.dbname);
+      const pi = lastLE(pageVas, va);
+      const bi = lastLE(bookVas, va);
+      const entry: RevEntry = {
+        src: r.header.dbname, db, va,
+        pageId: pi >= 0 ? pageByVa.get(pageVas[pi]) ?? '' : '',
+        bookVa: bi >= 0 ? bookVas[bi] : -1,
+        cite: '',
+        quote: '',
+        tq: qByInst.get(inst) ?? '',
+        targetPage: anchor,
+        entry: await entryLabelAt(r, va),
+      };
+      // 這一條連結的顯示文字（例「五一‧一八五中」／人名），回來源庫時用來塗紅
+      try {
+        const m = await mapperOf(r);
+        const dt = await m.docText(va, va + 700, 20);
+        const raw = dt.lines.join('');
+        const mm = new RegExp(`<${LINK}[^>]*>([\\s\\S]*?)<\\/${LINK}>`).exec(raw);
+        if (mm) entry.cite = mm[1].replace(/<[^>]*>/g, '').trim();
+        // 連結後面的「…」引文，回來源庫時一起塗紅
+        const tail = mm ? raw.slice((mm.index ?? 0) + mm[0].length) : raw;
+        const qm = /「([^」]{8,240})」/.exec(tail) || /「([^」]{8,240})」/.exec(raw.slice(0, mm?.index ?? 0));
+        if (qm) entry.quote = qm[1].replace(/<[^>]*>/g, '').trim();
+      } catch { /* 取不到就算了 */ }
+      outAll.push(entry);
+      // 反鏈鍵必須剝掉 anchor 的 `#a-b` 窗綴（ybh v14+ 用 `i="taisho?頁欄#a-b"`，
+      //   shortPageId 的 $ 錨不吃帶 # 的串 → 建鍵與查表鍵不一致、反鏈恒為 0）。走 page-text 的
+      //   revPageKey／revPageWholeKey，與 reverseItemsForPage 查表側對稱。
+      const key = revPageKey(db, anchor);
+      const arr = outIndex.get(key);
+      if (arr) arr.push(entry); else outIndex.set(key, [entry]);
+      // 大正藏一頁有三欄（a/b/c）：讀者在 a 欄時，連到 b、c 欄的引文也該看得到，
+      // 所以另外用「頁」為鍵收一份（作者 2026-10-28）。
+      const pageKey = revPageWholeKey(db, anchor);
+      if (pageKey !== key) {
+        const parr = outIndex.get(pageKey);
+        if (parr) parr.push(entry); else outIndex.set(pageKey, [entry]);
+      }
     }
   }
 }

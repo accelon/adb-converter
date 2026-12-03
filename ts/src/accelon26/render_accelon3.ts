@@ -1070,7 +1070,11 @@ export class Accelon3Renderer {
           const top = this.linkStack[this.linkStack.length - 1];
           if (top?.tag === name) { html += '</a>'; this.linkStack.pop(); }
         } else if (!selfClose && spec) {
-          const cls = spec.kind === 'xref' ? 'entryLink xrefLink' : spec.kind === 'node' ? 'entryLink nodeLink' : 'entryLink';
+          // `連`（人名／地名 → authority.adb）：語義同聯，外觀走 `.plainLink`
+          // （正文原樣＋底線；不縮字、不變色、無晶片。作者 2026-12-03）
+          const plain = name === '連' || name === '_連';
+          const base = spec.kind === 'xref' ? 'entryLink xrefLink' : spec.kind === 'node' ? 'entryLink nodeLink' : 'entryLink';
+          const cls = plain ? base + ' plainLink' : base;
           let a = `<a class="${cls}" href="#" data-link="${spec.kind}"`;
           if (spec.kind === 'entry') {
             if (spec.target) a += ` data-entry="${esc(spec.target)}"`;

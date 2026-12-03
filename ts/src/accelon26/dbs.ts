@@ -543,27 +543,26 @@ export function renderDbPick(): void {
   // 同一個庫名可能有兩個檔案（13j.adb 與 1839.adb 都叫十三經）：表格第一欄就是檔名，
   // 不必再在標籤後面接檔名（作者 2026-10-18 改成表格）。
   if (menu) {
-    // 第一項「加入 adb」＝原本 header 的 ＋（作者 2026-10）。只有 file:// 版需要：
-    // 桌面版（Wails）啟動時就把工作目錄裡的 adb 全列出來了。
-    const addItem = needsAddItem()
-      ? `<tr class="dbPickItem dbPickAdd" data-add="1" tabindex="0" title="開啟 .adb（最多同時 5 個）"><td colspan="${cols}">＋ 加入 adb</td></tr>`
-      : '';
-    // 「取得更多 ADB」（作者 2026-10-29）：桌面版直接從官網研究用資料庫下載；
-    // 一般使用者就看得到，不必先開瀏覽器。離線時變暗但**不隱藏**。
+    // 操作列（作者 2026-12-02）：加入 adb／取得更多 ADB／加入 Obsidian 合併成同一行，
+    // 不再各佔一整列，清單可以更早出現。只有進階模式才顯示 Obsidian（2026-10-29）。
     const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-    const storeRow = hostState().available
-      ? `<tr class="dbPickItem dbPickAdd" data-store="1" tabindex="0"${offline ? ' aria-disabled="true"' : ''}`
-        + ` title="${offline ? '目前離線；連上網路後才能取得更多 ADB' : '從官網研究用資料庫下載更多 .adb'}"><td colspan="${cols}">⬇ 取得更多 ADB</td></tr>`
-      : '';
-    // 「加入 Obsidian」（作者 2026-10-25）：vault → adb，就在這裡轉。網頁版下載到
-    // 「下載」資料夾，桌面版寫到執行檔旁邊；兩邊完成後都會更新下面的清單。
-    // 2026-10-29：只有進階模式才顯示，避免一般使用者被轉檔選項干擾。
     const advanced = document.body.classList.contains('advanced');
-    const obsidianRows = advanced && vaultAddHandlers
-      ? '<tr class="dbPickItem dbPickAdd" data-vault="dir" tabindex="0"'
-        + ' title="把一個 Obsidian vault（整個資料夾）轉成 .adb"><td colspan="' + cols + '">＋ 加入 Obsidian（資料夾）</td></tr>'
-        + '<tr class="dbPickItem dbPickAdd" data-vault="zip" tabindex="0"'
-        + ' title="把 Obsidian vault 的 .zip 轉成 .adb"><td colspan="' + cols + '">＋ 加入 Obsidian（.zip）</td></tr>'
+    const actions = [
+      needsAddItem()
+        ? '<button type="button" class="dbPickAction" data-add="1" title="開啟 .adb（最多同時 5 個）">＋ 加入 adb</button>'
+        : '',
+      hostState().available
+        ? `<button type="button" class="dbPickAction" data-store="1"${offline ? ' aria-disabled="true"' : ''}`
+          + ` title="${offline ? '目前離線；連上網路後才能取得更多 ADB' : '從官網研究用資料庫下載更多 .adb'}">⬇ 取得更多 ADB</button>`
+        : '',
+      advanced && vaultAddHandlers
+        ? '<span class="dbPickActionGroup">＋ 加入 Obsidian'
+          + '<button type="button" class="dbPickAction" data-vault="dir" title="把一個 Obsidian vault（整個資料夾）轉成 .adb">資料夾</button>'
+          + '<button type="button" class="dbPickAction" data-vault="zip" title="把 Obsidian vault 的 .zip 轉成 .adb">.zip</button></span>'
+        : '',
+    ].filter(Boolean).join('');
+    const actionsRow = actions
+      ? `<tr class="dbPickActions"><td colspan="${cols}"><div class="dbPickActionBar">${actions}</div></td></tr>`
       : '';
     // 以檔案開啟、照資料夾排時，在不同資料夾的第一列畫一條線（作者 2026-11-08）：
     // 一眼看出「這一組是目前資料夾的書、下一組是 exe 資料夾的書」。
@@ -611,9 +610,9 @@ export function renderDbPick(): void {
         + th('size', '大小', '檔案大小／點一下排序、再點一下反向')
         + th('date', '建置日期', '檔案時間（建置日期）／點一下排序、再點一下反向')
         + '</tr></thead>'
-        + '<tbody>' + storeRow + addItem + obsidianRows + rows + '</tbody></table>'
-      : (storeRow || addItem || obsidianRows
-        ? '<table class="dbPickTable"><tbody>' + storeRow + addItem + obsidianRows + '</tbody></table>'
+        + '<tbody>' + actionsRow + rows + '</tbody></table>'
+      : (actionsRow
+        ? '<table class="dbPickTable"><tbody>' + actionsRow + '</tbody></table>'
         : '<div class="dbPickEmpty">（這個資料夾沒有 .adb）</div>');
     // 表頭排序（停止冒泡，不然會被外面的「點空白處收起」收掉）
     menu.querySelectorAll<HTMLElement>('.dbPickSortCell').forEach((cell) => {
@@ -623,7 +622,7 @@ export function renderDbPick(): void {
         if (k) setDbPickSort(k);
       };
     });
-    menu.querySelectorAll<HTMLElement>('.dbPickItem[data-store]').forEach((el) => {
+    menu.querySelectorAll<HTMLElement>('[data-store]').forEach((el) => {
       el.onclick = (ev) => {
         ev.stopPropagation();
         if (el.getAttribute('aria-disabled') === 'true') return;
@@ -631,13 +630,13 @@ export function renderDbPick(): void {
         adbStoreHandler?.();
       };
     });
-    menu.querySelectorAll<HTMLElement>('.dbPickItem[data-add]').forEach((el) => {
+    menu.querySelectorAll<HTMLElement>('[data-add]').forEach((el) => {
       el.onclick = (ev) => {
         ev.stopPropagation();
         pickAddFile();
       };
     });
-    menu.querySelectorAll<HTMLElement>('.dbPickItem[data-vault]').forEach((el) => {
+    menu.querySelectorAll<HTMLElement>('[data-vault]').forEach((el) => {
       el.onclick = (ev) => {
         ev.stopPropagation();
         setDbPickOpen(false);
