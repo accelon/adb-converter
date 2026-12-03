@@ -2551,6 +2551,7 @@
       <button class="tabBtn" data-tab="jump" hidden>跳至</button>
       <button class="tabBtn" data-tab="latin" hidden>西文</button>
       <button class="tabBtn" data-tab="glossary" hidden>詞彙</button>
+      <button class="tabBtn" data-tab="concept" hidden>概念</button>
       <button class="tabBtn advOnly" data-tab="token">token</button>
       <!-- 左欄字級：黑底白字的「小 T / 大 T」，點一下 +2px、Alt+點 −2px（作者 2026-10） -->
       <button type="button" class="fsPick iconOnly fsStep" id="fsLeftPick" data-fs="left" title="左欄字級">
@@ -2564,6 +2565,7 @@
         <div class="searchBar">
           <input type="search" id="query" placeholder="輸入詞，或 #行號後按 Enter（例：#123）" title="輸入詞會邊打邊查；#行號（可加 @db）按 Enter 跳到那一行" autocomplete="off" spellcheck="false">
           <span class="queryMode" id="queryMode" hidden></span>
+          <select id="expandMode" class="modeSel" title="關鍵字展開（需資料庫內建 expand 容器）：關＝原樣查；聯集＝同時查同族別稱（OR 排序）；正名＝換成權威正名"><option value="off">展開：關</option><option value="union">展開：聯集</option><option value="replace">展開：正名</option></select>
           <button type="button" id="savedOpen" title="已存輸入：位置／此庫／全域（也可在輸入框空白時等待提示卡）">☆</button>
         </div>
         <div id="dirMeta" class="note"></div>
@@ -2650,6 +2652,15 @@
         </div>
         <div id="glossaryMeta" class="note"></div>
         <div id="glossaryList" class="scrollArea"></div>
+      </div>
+      <!-- 相關概念（concept 容器，2026-12-03）：點概念展開「共現 PPMI 相關」；點相關名 → 帶入搜尋 -->
+      <div class="tabPane" data-tab="concept">
+        <div class="searchBar">
+          <input type="search" id="conceptQuery" placeholder="概念（正名子串；例：彌勒、般若）" autocomplete="off" spellcheck="false">
+          <button id="conceptClear" title="清除">✕</button>
+        </div>
+        <div id="conceptMeta" class="note"></div>
+        <div id="conceptList" class="scrollArea"></div>
       </div>
       <div class="tabPane" data-tab="token">
         <div id="tokenSummary"></div>

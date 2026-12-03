@@ -16,8 +16,9 @@ import { initNoteLinks, notePagesOf } from './notes';
 import { initTableDownload } from './tbl-download';
 import { PARALLEL_DBS, initParallelSegments, openSegment, segmentVa } from './parallel';
 import { appendTokenRows, renderDocs, renderHeader, renderMeta, renderResources, renderRevisions, renderTokens, showToken, tokenList, tokenOffset, vapaProbe } from './panes';
-import { collapseDirTree, dirActive, dirError, dirLoading, dirTrees, hitTotal, renderDirTree, renderFolio, renderFreq, renderGlossary, renderJump, jumpByQuery, jumpByTocPath, jumpByTocIndex, isTocPathQuery, isTocIndexQuery, renderLatin, renderTerms, selectDirTree, selectFreqTree, syncTreeTabs, treePhases, growTreeFully, treeSnapshot } from './scopes';
+import { collapseDirTree, dirActive, dirError, dirLoading, dirTrees, hitTotal, renderDirTree, renderFolio, renderFreq, renderGlossary, renderConcept, renderJump, jumpByQuery, jumpByTocPath, jumpByTocIndex, isTocPathQuery, isTocIndexQuery, renderLatin, renderTerms, selectDirTree, selectFreqTree, syncTreeTabs, treePhases, growTreeFully, treeSnapshot } from './scopes';
 import { SNIPPET_LIMIT, lastQuery, lastResult, renderSnippets, repaintSummary, runSearch, searchSeq, showMoreSnippets, snippetScope, snippetShown } from './summary';
+import { getExpandMode, setExpandMode, type ExpandMode } from './expand';
 import { backendKind, goQueryCount, lastGoAnswer } from './backend';
 import { list as listSaved, add as addSaved, remove as removeSaved, clear as clearSaved, isPosition } from './saved-inputs';
 import { fusionViewEnabled, setFusionView, hasFusionTag, initFusion, disposeFusion } from './fusion-view';
@@ -245,6 +246,7 @@ function showTab(name: string, col: 'left' | 'right' = 'left') {
     else if (name === 'bookmark') void renderBookmarks();
     else if (name === 'latin') void renderLatin();
     else if (name === 'glossary') void renderGlossary();
+    else if (name === 'concept') void renderConcept();
   }
 }
 
@@ -2328,6 +2330,18 @@ function boot() {
   wireOwnSearch('#glossaryQuery', '#glossaryClear', () => void renderGlossary());
   document.getElementById('glossaryMode')?.addEventListener('change', () => void renderGlossary());
   document.getElementById('glossaryMatch')?.addEventListener('change', () => void renderGlossary());
+  // 相關概念分頁（concept 容器，2026-12-03）
+  wireOwnSearch('#conceptQuery', '#conceptClear', () => void renderConcept());
+  // 搜尋框「展開」模式（expand 容器；預設 off＝原樣查）。換模式就重跑目前查詢。
+  const expandSel = document.getElementById('expandMode') as HTMLSelectElement | null;
+  if (expandSel) {
+    expandSel.value = getExpandMode();
+    expandSel.addEventListener('change', () => {
+      setExpandMode((expandSel.value || 'off') as ExpandMode);
+      const cur = ($('#query') as HTMLInputElement | null)?.value ?? '';
+      void runSearch(cur);
+    });
+  }
   /** 詞組分頁：清單第一條＝最接近的詞條 */
   const termRows = (): HTMLElement[] =>
     [...document.querySelectorAll<HTMLElement>('#termsList .snippet[data-va]')];

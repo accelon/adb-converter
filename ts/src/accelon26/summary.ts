@@ -15,6 +15,7 @@ import { noteSearch, resetEngineStats } from './engine-stats';
 import { renderPageBlocks } from './render_accelon3';
 import { simConverter } from './doc-pane';
 import { foldGlossary, loadGlossary } from './glossary';
+import { expandQuery, getExpandMode, loadExpand } from './expand';
 import { findPunctLoose } from './loose-match';
 import { decodeXmlEntities } from '../xml-entities';
 import { joinedText, markSpan, textNodesOf } from './mark-dom';
@@ -135,6 +136,21 @@ async function runSearch(query: string, opts: { subtoken?: boolean } = {}) {
       hans = [...new Set(pool.map((r) => r.han))].slice(0, 4);
       qq = hans[0];
       glossNote = `（西文「${q}」→ ${hans.join('、')}）`;
+    }
+  }
+  // 關鍵字展開（rag-plan §0-6／Phase D，2026-12-03）：資料庫有 `expand` 容器且搜尋框選了
+  // 「聯集／正名」才生效（預設 off＝行為與舊版完全相同）。空白分隔的詞＝OR，
+  // 「聯集」＝把同族別稱並排、「正名」＝換成族頭詞；展開結果顯示在摘要提示裡。
+  const expMode = getExpandMode();
+  if (expMode !== 'off' && reader) {
+    const exp = await loadExpand(reader);
+    if (exp) {
+      const ex = expandQuery(qq, exp, expMode);
+      if (ex !== qq) {
+        qq = ex;
+        glossNote = (glossNote ? glossNote + ' ' : '') +
+          `（${expMode === 'union' ? '聯集' : '正名'}「${q}」→ ${ex}）`;
+      }
     }
   }
   // 純外文（cs／sc）：空白先當片語（作者 2026-11-02）。找不到再退 AND、再退鄰近。

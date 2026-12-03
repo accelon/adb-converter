@@ -27,6 +27,7 @@ import { tagColorOf } from './tag-style';
 import { diffPage, findSession, onEditsChange, sourceKey } from './edit-session';
 import { decodeXmlEntities } from '../xml-entities';
 import { GLOSS_LANG_BADGE, GLOSS_LANG_NAME, foldGlossary, hasGlossary, loadGlossary, matchGlossaryAt } from './glossary';
+import { hasConcept, loadConcept, relatedConcepts, type ConceptItem } from './concept';
 
 
 function editSessionNow() {
@@ -445,6 +446,9 @@ function syncTreeTabs() {
   // 詞彙（2026-10-31）：庫裡有 glossary 容器才出現
   const glossBtn = $('#colLeft .tabBtn[data-tab="glossary"]') as HTMLButtonElement | null;
   if (glossBtn) glossBtn.hidden = !hasGlossary(reader);
+  // 相關概念（2026-12-03）：庫裡有 concept 容器才出現
+  const conceptBtn = $('#colLeft .tabBtn[data-tab="concept"]') as HTMLButtonElement | null;
+  if (conceptBtn) conceptBtn.hidden = !hasConcept(reader);
   // 跳至（作者 2026-11-01）：有樹時，功能併進第一個目錄分頁的搜尋框
   //（搜尋找不到才試頁 id／位置語法）；完全沒有任何樹的庫才留獨立「跳至」分頁。
   const jumpBtn = $('#colLeft .tabBtn[data-tab="jump"]') as HTMLButtonElement | null;
@@ -1174,6 +1178,91 @@ async function renderGlossary() {
     if (ln && jumpToAdbLine(ln)) return;
     const h = row.dataset.han;
     if (h) void runSearch(h);
+  };
+}
+
+/**
+ * 相關概念（concept 容器，2026-12-03，rag-plan §0-7）。
+ * 清單＝依提及量（`items.w`）排序的概念；點概念 → 展開「共現 PPMI 相關」八個；
+ * 點相關名或 🔍 → 全文檢索該正名（跟詞彙分頁同套路）。
+ */
+async function renderConcept() {
+  const meta = $('#conceptMeta');
+  const list = $('#conceptList');
+  if (!reader) {
+    if (list) list.innerHTML = '<p class="dim">尚未開啟資料庫。</p>';
+    return;
+  }
+  const cp = await loadConcept(reader);
+  if (!cp) {
+    if (meta) meta.textContent = '';
+    if (list) list.innerHTML = '<p class="dim">此庫沒有 <code>concept</code> 容器。</p>';
+    return;
+  }
+  const q = ($('#conceptQuery') as HTMLInputElement | null)?.value ?? '';
+  const needle = q.trim();
+  const hit: ConceptItem[] = needle ? cp.items.filter((it) => it.canon.includes(needle)) : cp.items;
+  if (meta) {
+    meta.textContent = `概念 ${fmtInt(cp.items.length)} 筆`
+      + (needle ? `；「${needle}」符合 ${fmtInt(hit.length)} 筆` : '（依提及量排序；點概念看相關）');
+  }
+  if (!list) return;
+  if (!hit.length) {
+    list.innerHTML = '<p class="dim">沒有符合的概念。</p>';
+    return;
+  }
+  const esc = escapeHtml;
+  const TYPE_BADGE: Record<string, string> = { person: '人', place: '地', concept: '概' };
+  const sorted = [...hit].sort((a, b) => (b.w || 0) - (a.w || 0));
+  const rowHtml = (it: ConceptItem): string => {
+    const badge = TYPE_BADGE[it.type] ?? it.type.slice(0, 1);
+    return `<div class="snippet conceptItem" data-pos="${cp.byCanon.get(it.canon) ?? -1}" data-canon="${esc(it.canon)}">`
+      + `<span class="glossLang ${it.type === 'person' ? 'sk' : 'pi'}" title="${esc(it.type)}">${esc(badge)}</span>`
+      + `<b class="glossHan">${esc(it.canon)}</b> <span class="dim">×${fmtInt(it.w || 0)}</span>`
+      + ` <span class="glossFind" data-find="1" title="搜尋所有出現">🔍</span>`
+      + `<div class="conceptRel" hidden></div></div>`;
+  };
+  let shown = Math.min(80, sorted.length);
+  list.innerHTML = sorted.slice(0, shown).map(rowHtml).join('')
+    + (sorted.length > shown ? '<p class="dim glossMore" data-more="1">顯示更多…</p>' : '');
+  list.onclick = (ev) => {
+    const t = ev.target as HTMLElement | null;
+    if (t?.dataset?.more) {
+      ev.stopPropagation();
+      const more = list.querySelector('.glossMore');
+      const next = sorted.slice(shown, shown + 200);
+      shown += next.length;
+      more?.insertAdjacentHTML('beforebegin', next.map(rowHtml).join(''));
+      if (shown >= sorted.length) more?.remove();
+      return;
+    }
+    if (t?.dataset?.find) {
+      ev.stopPropagation();
+      const row = t.closest('.conceptItem') as HTMLElement | null;
+      const c = row?.dataset.canon;
+      // 帶「詞內」回退（跟 Enter 同）：正名可能不是索引 token（如「釋葦一」），否則 0 筆
+      if (c) void runSearch(c, { subtoken: true });
+      return;
+    }
+    const relHit = t?.closest('.conceptRelName') as HTMLElement | null;
+    if (relHit) {
+      ev.stopPropagation();
+      const c = relHit.dataset.canon;
+      if (c) void runSearch(c, { subtoken: true });
+      return;
+    }
+    const row = t?.closest('.conceptItem') as HTMLElement | null;
+    if (!row) return;
+    // 點概念 → 展開／收起「相關概念」（共現 PPMI top-8）
+    const pos = Number(row.dataset.pos ?? -1);
+    const rel = row.querySelector('.conceptRel') as HTMLElement | null;
+    if (!rel || pos < 0) return;
+    if (!rel.hidden) { rel.hidden = true; return; }
+    const names = relatedConcepts(cp, pos, 8);
+    rel.innerHTML = names.length
+      ? '相關：' + names.map((n) => `<span class="conceptRelName" data-canon="${esc(n.canon)}" title="搜尋這個概念">${esc(n.canon)}</span>`).join('、')
+      : '<span class="dim">（沒有共現相關）</span>';
+    rel.hidden = false;
   };
 }
 
@@ -2416,5 +2505,5 @@ async function resolveSemanticLabels(roots: TreeNode[]): Promise<void> {
   }
 }
 
-export { DirTree, collapseDirTree, countHitsPerSegment, countNodes, depthColor, dirActive, dirError, dirLoading, dirTrees, findNode, folioCache, folioEntries, freqSegments, hitBadge, labelFor, labelTableFor, labelTables, loadDirectoryTrees, lowerBound, nameSegs, realmHits, renderDirTree, renderFolio, renderFreq, renderGlossary, renderLatin, renderTerms, restoreScopes, snapshotScopes, syncTreeTabs, tagSegments, tagVas, treePhases, treeScope, wrappedText };
+export { DirTree, collapseDirTree, countHitsPerSegment, countNodes, depthColor, dirActive, dirError, dirLoading, dirTrees, findNode, folioCache, folioEntries, freqSegments, hitBadge, labelFor, labelTableFor, labelTables, loadDirectoryTrees, lowerBound, nameSegs, realmHits, renderDirTree, renderFolio, renderFreq, renderGlossary, renderConcept, renderLatin, renderTerms, restoreScopes, snapshotScopes, syncTreeTabs, tagSegments, tagVas, treePhases, treeScope, wrappedText };
 
