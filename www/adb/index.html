@@ -342,6 +342,22 @@
   html[data-theme="dark"] .wipBadge { color: #231a05; }
   .wipMeta { color: var(--dim); font-size: 12.5px; margin-top: 3px; font-variant-numeric: tabular-nums; }
   .wipNote { margin: 6px 0 0; color: var(--muted2); font-size: 13.5px; line-height: 1.65; }
+  /* 未公開資料庫（作者 2026-12-02）：知道檔名才叫得出來，不列進清單 */
+  .hiddenSection { margin: 38px 0 0; border-top: 1px solid var(--line); padding-top: 24px; }
+  .hiddenSection h2 { font-size: 21px; margin: 0 0 6px; }
+  .hiddenSection > p { margin: 0 0 14px; color: var(--dim); font-size: 14px; max-width: 48em; }
+  .hiddenFindRow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  #hiddenFind {
+    width: min(360px, 100%); background: var(--panel); color: var(--fg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font: inherit; font-size: 14.5px;
+  }
+  #hiddenFind:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .hiddenHint { color: var(--dim); font-size: 13px; }
+  #hiddenResult .dbTable { margin-top: 16px; }
+  .hiddenBadge { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px;
+    background: var(--panel2); color: var(--muted2); border: 1px solid var(--line);
+    font-size: 11px; font-weight: 700; vertical-align: 1px; }
+  .hiddenNote { margin: 8px 0 0; color: var(--muted2); font-size: 13px; line-height: 1.7; }
   @media (max-width: 640px) {
     .dbTable th:nth-child(3), .dbTable td:nth-child(3) { display: none; }
   }
@@ -371,7 +387,7 @@
     <h1>研究用數據庫</h1>
     <p>這些 <code>.adb</code> 都可以直接下載：放進 <code>accelon3.exe</code> 同一個資料夾，
       accelon26 開啟時就會自動列出來；也可以在程式裡用 <code>📁</code> 或拖進視窗。</p>
-    <p class="dbMeta">共 13 個可下載資料庫 · 合計約 254,345,419 字 · 下載約 738.9 MB</p>
+    <p class="dbMeta">共 13 個可下載資料庫 · 合計約 254,344,758 字 · 下載約 739.3 MB</p>
   </section>
 
   <p class="dbOfficialNote">★ 置頂：<b>福嚴講義</b>、<b>印順法師佛學著作集</b>、<b>太虛大師全書</b>為<b>官方委託製作</b>。</p>
@@ -383,8 +399,8 @@
     <tbody>
         <tr class="official">
           <td class="db"><b>福嚴講義</b><span class="officialTag">官方委託製作</span><span class="file">fuyan.adb</span><a class="docLink" href="fuyan.html">改版說明</a></td>
-          <td class="num">6,153,722</td>
-          <td class="num">2026-12-02</td>
+          <td class="num">6,153,061</td>
+          <td class="num">2026-12-03</td>
           <td class="num">26.5 MB</td>
           <td class="dl"><a href="fuyan.adb" download>下載</a></td>
         </tr>
@@ -392,8 +408,8 @@
         <tr class="official">
           <td class="db"><b>印順法師佛學著作集</b><span class="officialTag">官方委託製作</span><span class="file">ys.adb</span><a class="docLink" href="ys.html">改版說明</a></td>
           <td class="num">8,235,115</td>
-          <td class="num">2026-11-23</td>
-          <td class="num">29.8 MB</td>
+          <td class="num">2026-12-03</td>
+          <td class="num">30.3 MB</td>
           <td class="dl"><a href="ys.adb" download>下載</a></td>
         </tr>
         <tr class="official">
@@ -496,6 +512,16 @@
 
   
 
+  <section class="hiddenSection">
+    <h2>未公開資料庫</h2>
+    <p>這些庫還在測試，或授權有條件，不列在上面的清單。知道檔名的人可以在這裡輸入，顯示下載列。</p>
+    <div class="hiddenFindRow">
+      <input type="search" id="hiddenFind" placeholder="輸入 adb 檔名，例如 fgdict.adb" autocomplete="off" spellcheck="false" aria-label="輸入 adb 檔名">
+      <span class="hiddenHint" id="hiddenHint">至少 3 個字元，或輸入完整檔名</span>
+    </div>
+    <div id="hiddenResult"></div>
+  </section>
+
   <div class="dbNote">
     <b>關於這些資料庫</b>：<b>僅供個人學習及學術研究使用</b>。<b>小於 30 MB</b> 的庫可以經常更新；
     <b>超過 30 MB</b> 的底座仍可整檔下載，但只在 CBETA 換版等重大更新時才換版，也不列入桌面版的
@@ -537,6 +563,70 @@
         paint(next);
       });
     }
+  }());
+</script>
+<script>
+  // 未公開資料庫（作者 2026-12-02）：清單裡看不到，輸入檔名才叫出來下載／測試。
+  (function () {
+    var data = [{"file":"fgdict.adb","name":"佛光大辭典","size":29256420,"buildTime":"2026-11-16T03:46:57Z","doc":"fgdict.html","note":"2026-11-16 v1：從 1995 光盤版 XML 重建 ADB；補大正藏／卍續藏／內部詞條／出處連結，加詞條級 glossary 與外語 hover；大正引址為位置入口，詞典可能引宋、元、明、宮、流布、思溪等異文，本文不按大正擅改。限擁有任一版本（含紙本）者下載使用。"},{"file":"fosizhi.adb","name":"中國佛寺史志","size":110999954,"buildTime":"2026-12-03T10:10:30Z","doc":"","note":""},{"file":"authority.adb","name":"佛學人名地名權威庫","size":55845878,"buildTime":"2026-12-03T10:10:30Z","doc":"","note":""}];
+    var input = document.getElementById('hiddenFind');
+    var box = document.getElementById('hiddenResult');
+    var hint = document.getElementById('hiddenHint');
+    if (!input || !box) return;
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+    function fmtSize(n) {
+      return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+    }
+    function show(q) {
+      q = (q || '').trim().toLowerCase();
+      box.textContent = '';
+      if (!q) { hint.textContent = '至少 3 個字元，或輸入完整檔名'; return; }
+      // 防枚舉（作者 2026-12-02）：不足 3 個字元時，只有完全符合檔名才顯示。
+      var exact = data.filter(function (d) {
+        return d.file.toLowerCase() === q || d.file.toLowerCase().replace(/.adb$/i, '') === q;
+      });
+      if (q.length < 3 && !exact.length) {
+        hint.textContent = '請至少輸入 3 個字元，或輸入完整檔名';
+        return;
+      }
+      var hits = exact.length ? exact : data.filter(function (d) {
+        return d.file.toLowerCase().indexOf(q) >= 0 || d.name.toLowerCase().indexOf(q) >= 0;
+      });
+      if (!hits.length) {
+        hint.textContent = '找不到符合「' + q + '」的未公開資料庫';
+        return;
+      }
+      hint.textContent = '找到 ' + hits.length + ' 筆';
+      var table = document.createElement('table');
+      table.className = 'dbTable';
+      table.innerHTML = '<thead><tr><th>資料庫</th><th class="num">建置日期</th>'
+        + '<th class="num">檔案大小</th><th class="dl">下載</th></tr></thead>';
+      var tb = document.createElement('tbody');
+      hits.forEach(function (d) {
+        var tr = document.createElement('tr');
+        tr.innerHTML = '<td class="db"><b>' + esc(d.name) + '</b><span class="hiddenBadge">未公開</span>'
+          + '<span class="file">' + esc(d.file) + '</span>'
+          + (d.doc ? '<a class="docLink" href="' + esc(d.doc) + '">改版說明</a>' : '') + '</td>'
+          + '<td class="num">' + esc((d.buildTime || '').slice(0, 10) || '—') + '</td>'
+          + '<td class="num">' + (d.size ? fmtSize(d.size) : '—') + '</td>'
+          + '<td class="dl"><a href="' + esc(d.file) + '" download>下載</a></td>';
+        tb.appendChild(tr);
+        if (d.note) {
+          var nr = document.createElement('tr');
+          nr.className = 'dbDesc';
+          nr.innerHTML = '<td colspan="4"><p class="hiddenNote">' + esc(d.note) + '</p></td>';
+          tb.appendChild(nr);
+        }
+      });
+      table.appendChild(tb);
+      box.appendChild(table);
+    }
+    input.addEventListener('input', function () { show(input.value); });
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); show(input.value); } });
   }());
 </script>
 </body>

@@ -46,13 +46,28 @@ const raw = /^https?:/.test(INDEX_URL)
   : readFileSync(resolve(INDEX_URL), 'utf8');
 // 一行一筆：`檔名.adb`，可選第二欄（TAB 分隔）是「說明頁」的檔名，例如 ys.html。
 // 有說明頁的資料庫，清單上會多一個「改版說明」連結（作者 2026-10-28）。
+// 未公開（隱藏）的庫（deploy/adb-hidden.txt）：不列進表格，只收在頁尾的輸入區；
+// 知道檔名的人打進去才顯示下載列（作者 2026-12-02）。
+const hiddenSet = new Set<string>();
+{
+  const hp = resolve(ROOT, 'deploy/adb-hidden.txt');
+  if (existsSync(hp)) {
+    for (const line of readFileSync(hp, 'utf8').split(/\r?\n/)) {
+      const s = line.trim();
+      if (!s || s.startsWith('#')) continue;
+      const file = s.split(/\t+|\s{2,}/)[0].trim();
+      if (file) hiddenSet.add(file.toLowerCase());
+    }
+  }
+}
 const entries = raw.split(/\r?\n/)
   .map((s) => s.trim())
   .filter((s) => s && !s.startsWith('#'))
   .map((s) => {
     const [file, doc] = s.split(/\t+|\s{2,}/);
     return { file: file.trim(), doc: (doc ?? '').trim() };
-  });
+  })
+  .filter((e) => !hiddenSet.has(e.file.toLowerCase()));
 const names = entries.map((e) => e.file);
 const docOf = new Map(entries.filter((e) => e.doc).map((e) => [e.file, e.doc]));
 
@@ -134,16 +149,18 @@ const fmtDate = (ms: number) => {
 };
 
 // 施工中的庫：manifest 有記錄，但 downloadable:false（官網不給下載連結）。
-interface ManifestDb { file: string; name?: string; size?: number; buildTime?: string; status?: string; statusLabel?: string; statusNote?: string; source?: string; licenseNote?: string; crossCheck?: string; downloadable?: boolean }
+interface ManifestDb { file: string; name?: string; size?: number; buildTime?: string; status?: string; statusLabel?: string; statusNote?: string; source?: string; licenseNote?: string; crossCheck?: string; downloadable?: boolean; hidden?: boolean; doc?: string }
 let wip: ManifestDb[] = [];
 let allDbs: ManifestDb[] = [];
+let hiddenDbs: ManifestDb[] = [];
 try {
-  const mf = JSON.parse(readFileSync(resolve(SITE, 'adb/manifest.json'), 'utf8')) as { dbs?: ManifestDb[] };
+  const mf = JSON.parse(readFileSync(resolve(SITE, 'adb/manifest.json'), 'utf8')) as { dbs?: ManifestDb[]; hidden?: ManifestDb[] };
   allDbs = mf.dbs ?? [];
-  wip = allDbs.filter((d) => d.downloadable === false || (d.status && d.status !== 'available'));
+  hiddenDbs = [...(mf.hidden ?? []), ...allDbs.filter((d) => d.hidden)];
+  wip = allDbs.filter((d) => !d.hidden && (d.downloadable === false || (d.status && d.status !== 'available')));
 } catch { /* 還沒有 manifest 就只列可下載的 */ }
 // 可下載但帶說明的庫（例：限某校師生）
-const wipNotes = allDbs.filter((d) => d.statusNote && d.statusLabel && d.statusLabel !== '可下載' && d.downloadable !== false);
+const wipNotes = allDbs.filter((d) => !d.hidden && d.statusNote && d.statusLabel && d.statusLabel !== '可下載' && d.downloadable !== false);
 
 // 官方委託製作＋本站獨家＋置頂（作者 2026-11-05）：狀態檔的 official／exclusive／pin
 // 只影響這一頁的呈現，不進 manifest（manifest 是給閱讀器比對版本用的）。
@@ -191,6 +208,16 @@ const mainRows = rows.filter((r) => !sectionNames.has(sectionOf(r)));
 const totalChars = rows.reduce((a, r) => a + (r.chars ?? 0), 0);
 const totalSize = rows.reduce((a, r) => a + r.size, 0);
 const known = rows.filter((r) => r.chars !== null).length;
+
+// 未公開資料庫：只放在頁尾輸入區的資料，不進表格、不計入上面的統計。
+const hiddenJson = JSON.stringify(hiddenDbs.map((d) => ({
+  file: d.file,
+  name: d.name || d.file.replace(/\.adb$/i, ''),
+  size: d.size || 0,
+  buildTime: d.buildTime || '',
+  doc: d.doc || '',
+  note: d.statusNote || '',
+}))).replace(/</g, '\\u003c');
 
 const renderRows = (list: typeof rows) => list.map((r) => {
   const cls = [isOfficial(r.fileName) ? 'official' : '', isExclusive(r.fileName) ? 'exclusive' : ''].filter(Boolean).join(' ');
@@ -301,6 +328,22 @@ const html = `<!DOCTYPE html>
   html[data-theme="dark"] .wipBadge { color: #231a05; }
   .wipMeta { color: var(--dim); font-size: 12.5px; margin-top: 3px; font-variant-numeric: tabular-nums; }
   .wipNote { margin: 6px 0 0; color: var(--muted2); font-size: 13.5px; line-height: 1.65; }
+  /* 未公開資料庫（作者 2026-12-02）：知道檔名才叫得出來，不列進清單 */
+  .hiddenSection { margin: 38px 0 0; border-top: 1px solid var(--line); padding-top: 24px; }
+  .hiddenSection h2 { font-size: 21px; margin: 0 0 6px; }
+  .hiddenSection > p { margin: 0 0 14px; color: var(--dim); font-size: 14px; max-width: 48em; }
+  .hiddenFindRow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  #hiddenFind {
+    width: min(360px, 100%); background: var(--panel); color: var(--fg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font: inherit; font-size: 14.5px;
+  }
+  #hiddenFind:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .hiddenHint { color: var(--dim); font-size: 13px; }
+  #hiddenResult .dbTable { margin-top: 16px; }
+  .hiddenBadge { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px;
+    background: var(--panel2); color: var(--muted2); border: 1px solid var(--line);
+    font-size: 11px; font-weight: 700; vertical-align: 1px; }
+  .hiddenNote { margin: 8px 0 0; color: var(--muted2); font-size: 13px; line-height: 1.7; }
   @media (max-width: 640px) {
     .dbTable th:nth-child(3), .dbTable td:nth-child(3) { display: none; }
   }
@@ -366,6 +409,16 @@ ${sectionHtml}
     </div>`).join('')}
   </section>` : ''}
 
+  ${hiddenDbs.length ? `<section class="hiddenSection">
+    <h2>未公開資料庫</h2>
+    <p>這些庫還在測試，或授權有條件，不列在上面的清單。知道檔名的人可以在這裡輸入，顯示下載列。</p>
+    <div class="hiddenFindRow">
+      <input type="search" id="hiddenFind" placeholder="輸入 adb 檔名，例如 fgdict.adb" autocomplete="off" spellcheck="false" aria-label="輸入 adb 檔名">
+      <span class="hiddenHint" id="hiddenHint">至少 3 個字元，或輸入完整檔名</span>
+    </div>
+    <div id="hiddenResult"></div>
+  </section>` : ''}
+
   <div class="dbNote">
     <b>關於這些資料庫</b>：<b>僅供個人學習及學術研究使用</b>。<b>小於 30 MB</b> 的庫可以經常更新；
     <b>超過 30 MB</b> 的底座仍可整檔下載，但只在 CBETA 換版等重大更新時才換版，也不列入桌面版的
@@ -407,6 +460,70 @@ ${sectionHtml}
         paint(next);
       });
     }
+  }());
+</script>
+<script>
+  // 未公開資料庫（作者 2026-12-02）：清單裡看不到，輸入檔名才叫出來下載／測試。
+  (function () {
+    var data = ${hiddenJson};
+    var input = document.getElementById('hiddenFind');
+    var box = document.getElementById('hiddenResult');
+    var hint = document.getElementById('hiddenHint');
+    if (!input || !box) return;
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+    function fmtSize(n) {
+      return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+    }
+    function show(q) {
+      q = (q || '').trim().toLowerCase();
+      box.textContent = '';
+      if (!q) { hint.textContent = '至少 3 個字元，或輸入完整檔名'; return; }
+      // 防枚舉（作者 2026-12-02）：不足 3 個字元時，只有完全符合檔名才顯示。
+      var exact = data.filter(function (d) {
+        return d.file.toLowerCase() === q || d.file.toLowerCase().replace(/\.adb$/i, '') === q;
+      });
+      if (q.length < 3 && !exact.length) {
+        hint.textContent = '請至少輸入 3 個字元，或輸入完整檔名';
+        return;
+      }
+      var hits = exact.length ? exact : data.filter(function (d) {
+        return d.file.toLowerCase().indexOf(q) >= 0 || d.name.toLowerCase().indexOf(q) >= 0;
+      });
+      if (!hits.length) {
+        hint.textContent = '找不到符合「' + q + '」的未公開資料庫';
+        return;
+      }
+      hint.textContent = '找到 ' + hits.length + ' 筆';
+      var table = document.createElement('table');
+      table.className = 'dbTable';
+      table.innerHTML = '<thead><tr><th>資料庫</th><th class="num">建置日期</th>'
+        + '<th class="num">檔案大小</th><th class="dl">下載</th></tr></thead>';
+      var tb = document.createElement('tbody');
+      hits.forEach(function (d) {
+        var tr = document.createElement('tr');
+        tr.innerHTML = '<td class="db"><b>' + esc(d.name) + '</b><span class="hiddenBadge">未公開</span>'
+          + '<span class="file">' + esc(d.file) + '</span>'
+          + (d.doc ? '<a class="docLink" href="' + esc(d.doc) + '">改版說明</a>' : '') + '</td>'
+          + '<td class="num">' + esc((d.buildTime || '').slice(0, 10) || '—') + '</td>'
+          + '<td class="num">' + (d.size ? fmtSize(d.size) : '—') + '</td>'
+          + '<td class="dl"><a href="' + esc(d.file) + '" download>下載</a></td>';
+        tb.appendChild(tr);
+        if (d.note) {
+          var nr = document.createElement('tr');
+          nr.className = 'dbDesc';
+          nr.innerHTML = '<td colspan="4"><p class="hiddenNote">' + esc(d.note) + '</p></td>';
+          tb.appendChild(nr);
+        }
+      });
+      table.appendChild(tb);
+      box.appendChild(table);
+    }
+    input.addEventListener('input', function () { show(input.value); });
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); show(input.value); } });
   }());
 </script>
 </body>

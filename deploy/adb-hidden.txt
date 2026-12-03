@@ -1,0 +1,7 @@
+# 未公開（隱藏）的資料庫：不列在官網清單、也不列在 accelon26「取得更多 ADB」的預設畫面；
+# 知道檔名的人可以在輸入區打檔名把它叫出來下載／測試。
+# 一行一筆：`檔名.adb`，可選第二欄（TAB 或兩個以上空格）是說明頁檔名，例如 fgdict.html。
+# 這些檔仍會寫進 manifest（帶 hidden:true），版本記錄與 sha256 照常維護。
+fgdict.adb	fgdict.html
+fosizhi.adb
+authority.adb

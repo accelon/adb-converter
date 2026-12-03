@@ -39,7 +39,8 @@ const iso = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z
 
 // ---- 清單 ---------------------------------------------------------------------
 const raw = readFileSync(INDEX, 'utf8');
-const entries = raw.split(/\r?\n/)
+interface Entry { file: string; doc: string; hidden?: boolean }
+const entries: Entry[] = raw.split(/\r?\n/)
   .map((s) => s.trim())
   .filter((s) => s && !s.startsWith('#'))
   .map((s) => {
@@ -53,6 +54,19 @@ if (existsSync(extraPath)) {
     const file = line.trim();
     if (!file || file.startsWith('#') || entries.some((e) => e.file.toLowerCase() === file.toLowerCase())) continue;
     entries.push({ file, doc: '' });
+  }
+}
+// 未公開（隱藏）的庫（deploy/adb-hidden.txt）：照樣進 manifest，但帶 hidden:true；
+// 官網清單與閱讀器的「取得更多 ADB」預設都不顯示，只有輸入檔名才叫得出來。
+const hiddenPath = resolve(ROOT, 'deploy/adb-hidden.txt');
+if (existsSync(hiddenPath)) {
+  for (const line of readFileSync(hiddenPath, 'utf8').split(/\r?\n/)) {
+    const s = line.trim();
+    if (!s || s.startsWith('#')) continue;
+    const [file, doc] = s.split(/\t+|\s{2,}/);
+    const name = file.trim();
+    if (!name || entries.some((e) => e.file.toLowerCase() === name.toLowerCase())) continue;
+    entries.push({ file: name, doc: (doc ?? '').trim(), hidden: true });
   }
 }
 
@@ -124,6 +138,7 @@ const utf16z = (b: Uint8Array, from: number, to: number) => {
 
 const missing: { file: string; sha256: string; size: number }[] = [];
 const dbs: Record<string, unknown>[] = [];
+const hiddenDbs: Record<string, unknown>[] = [];
 
 for (const e of entries) {
   const hit = local.get(e.file.toLowerCase());
@@ -172,7 +187,7 @@ for (const e of entries) {
   const latest = hist[0];
   const stt = statuses[e.file] ?? {};
   const status = stt.status || 'available';
-  dbs.push({
+  (e.hidden ? hiddenDbs : dbs).push({
     file: e.file,
     name,
     size: latest.size,
@@ -184,6 +199,7 @@ for (const e of entries) {
     status,
     statusLabel: stt.label || (status === 'available' ? '' : '施工中'),
     statusNote: stt.note || '',
+    ...(e.hidden ? { hidden: true } : {}),
     ...(stt.source ? { source: stt.source } : {}),
     ...(stt.licenseNote ? { licenseNote: stt.licenseNote } : {}),
     ...(stt.crossCheck ? { crossCheck: stt.crossCheck } : {}),
@@ -194,7 +210,7 @@ for (const e of entries) {
   });
   const old = hist.length - 1;
   console.log(`  ${e.file}  ${name}  ${(latest.size / 1048576).toFixed(1)} MB`
-    + `  最新 ${latest.buildTime}  ${hist.length} 版${old ? `（含 ${old} 個舊版）` : ''}`);
+    + `  最新 ${latest.buildTime}  ${hist.length} 版${old ? `（含 ${old} 個舊版）` : ''}${e.hidden ? '  [隱藏]' : ''}`);
 }
 
 if (missing.length) {
@@ -219,8 +235,10 @@ const manifest = {
   schema: 2,
   generated: iso(Date.now()),
   dbs,
+  // 未公開（隱藏）的庫放在另一個陣列：舊版閱讀器只讀 dbs，所以不會看到、也不會列出。
+  ...(hiddenDbs.length ? { hidden: hiddenDbs } : {}),
 };
 writeFileSync(OUT, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
-console.log(`\n寫好 ${OUT.replace(ROOT + '\\', '')}（${dbs.length} 個資料庫、schema 2）`);
+console.log(`\n寫好 ${OUT.replace(ROOT + '\\', '')}（${dbs.length} 個資料庫${hiddenDbs.length ? `、另 ${hiddenDbs.length} 個隱藏` : ''}、schema 2）`);
 console.log(`版本歷史 ${HISTORY.replace(ROOT + '\\', '')}`);
 console.log('上傳：cd ts && bun run tools/deploy.ts --site-only');

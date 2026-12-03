@@ -161,6 +161,30 @@ bun run ts/tools/terms.ts glossary   # 產生 glossary 容器內容
 - 驗證：`tools/xref-chip-test.ts`、`tools/page-mark-test.ts`、`tools/quote-test.ts`、
   `tools/note-xref-test.ts`，再加實機點晶片看色帶。
 
+### 6.1 反連效能：每個含 `<聯>` 的庫都要 `xrev` ＋ `<集 xref>`（2026-12-02 fosizhi/authority 實測）
+
+閱讀器開庫/切庫時 `ensureReverse()`（`xref.ts:377 reverseSources`）會建「目標頁 → 來源」反連表。**兩件事決定快慢，每個 adb 都該做**：
+
+1. **打包生成 `xrev` 容器**：每條預存 `[srcDb, srcPage, srcVa, targetDb, targetPage, q]`（JSONL）。有 xrev → 直接讀（~0.1s）；沒有 → 退回 `addReverseFrom` 對**每條 `<聯>` 逐條 `docText`**（約 1.7s / 2 萬條；fosizhi 68k 聯曾測得 ~20s）。
+   - 工具：`ts/tools/_pack_xrev.ts <text.txt> <out.adb> <dbname> <dbcname>`（先 pack 取 VA → 生成 xrev → 同 lines 回包注入 `extraContainers.xrev`；兩次 VA 相同、錨點一致）。
+2. **`<集 xref="…">` 宣告本庫會連的目標 db**（逗號分隔 dbname；出連方向）。例：
+   ```xml
+   <集 c="hidden" xref="authority">          <!-- fosizhi 只連 authority -->
+   <集 c="hidden" xref="authority,taisho,wxzj"> <!-- authority 自連＋連大正/卍續 -->
+   ```
+   用途：多庫同開時 `ensureReverse` 據此**只爬相關庫**，不白燒無關庫（如開著 mylaw 卻和 authority 無關）。
+   - **現況**：閱讀器**尚未讀 `集.xref`**（已知 `<集>` 屬性僅 `c/b/p/g/scheme`）；宣告先落地、無害，待母區實作即生效。擬定規則（見 `feature-request-inline-link-and-lazy-tree.md`）：檢視庫 T 時只納入 `S===T 或 T∈S.xref 或 S∈T.xref` 的開庫 S。
+   - 各庫建區時就該在自己的 `<集>` 寫上 `xref=`，之後 reverseSources 裁剪才能全盤生效。
+
+- 附帶：目錄樹建樹也有 reader 側 O(n²)/逐條 docText 熱點（`resolveSemanticLabels` 對標籤名 `章/節/項`、`repairSemanticTree`）——**深層目錄標籤避開 `章/節/項`**、並給每層加 `lv=<深度>`。實測 fosizhi trees 3039→674ms。詳見同檔。
+- **`<連>`＝人名/地名等 proper name 的正文樣式連結**（作者 2026-12-03）：`link-spec.ts` 認 `連/_連` 為 link model、語義與 `聯` 完全相同（`i=`/`q=`/反鏈全通用），外觀 `.plainLink`＝正文原樣＋底線、不縮字不變色無晶片；`tokenize.ts` `連` 本就 0-VA。**建庫工具若自己掃 `聯` 生成 xrev（如 `_pack_xrev.ts`），必須同時掃 `連`**，否則換標籤後反連斷。經典/出處引文仍用 `<聯>` 晶片。
+
+### 6.2 確定性 AI 標注：碎片必須走「最長覆蓋名才算數」（2026-12-03 fosizhi 實測）
+
+用權威庫名字表對純文字本做「名稱完全符合」的自動標注時，**只收單-key 詞 ≠ 安全**。歧義長名（如 `慶雲寺` 7 個 PL、`白雲寺` 24 個）被整條剔除後，它的唯一子串碎片（如 `雲寺` 1 個 PL）會在「匹配不到長名」的位置被誤標（fosizhi g051「主法於慶雲寺」被標成 `雲寺`）。統計：87,914 個安全 surface 中 **3,736 個是更長詞典名的真子串**。
+
+規則（`ai_mark.py` 的 `match_text` + `_covered_by_longer`）：候選 `S` 只有在**本句中沒有任何更長的詞典名跨越包住它**時才連結——即真正的 **maximal-munch**。注意不能只靠「從左 greedy 吞最長非安全詞」：貪婪會因邊界位移漏碎片（「有慶」+「雲寺」，`有慶` 本身是詞典詞先被吃掉，`雲寺` 又孤立出來）。必須對每個匹配到的 `S` 反查其左右窗口是否有更長名覆蓋。實測修正後 fosizhi 聯 188,284→185,292（淨減 2,992 碎片誤標）。原則：拿不準的寧可不標，交給 LLM（GB10）做脈絡消歧，別用碎片冒充。
+
 ---
 
 ## 7. 建置流程（六步，所有庫通用）
@@ -178,6 +202,7 @@ bun run ts/tools/terms.ts glossary   # 產生 glossary 容器內容
 |---|---|
 | TEI → 文字 | `go run ./cmd/tei2adb` |
 | 文字 → adb | `bun run ts/tools/tei-pack.ts`（CBETA）／各庫 `pack.ts` |
+| 文字 → adb **含 xrev** | `bun run ts/tools/_pack_xrev.ts <txt> <adb> <db> <名>`（有 `<聯>` 的庫用這個，見 §6.1） |
 | 檢查容器 | `go run ./cmd/abx inspect` |
 | 版本清單 | `bun run ts/tools/make-adb-manifest.ts` |
 | 上傳 adb | `bun run ts/tools/publish-adb.ts [--allow-large]` |
@@ -196,7 +221,8 @@ bun run ts/tools/terms.ts glossary   # 產生 glossary 容器內容
 - [ ] 頁 id 格式（`NpMc` 或該庫既有格式）先定好，之後不要改
 - [ ] 文字一行一個 lb；超過 4,000 字先切
 - [ ] 缺字／梵字／術語／圖片的處理方式（§4–§6）
-- [ ] `caches` 的 `t=`／`s=` 宣告；目錄樹要幾棵
+- [ ] `caches` 的 `t=`／`s=` 宣告；目錄樹要幾棵（深層標籤**避開 `章/節/項`**，每層加 `lv=<深度>`，見 §6.1）
+- [ ] 有 `<聯>` → 打包**生成 `xrev`**（`_pack_xrev.ts`）＋ `<集 xref="目標db,…">` 宣告出連（見 §6.1）
 - [ ] logo 命名 `<dbname>_logo.png`
 - [ ] `adb-notes.json` 加說明；`index.txt`／manifest
 

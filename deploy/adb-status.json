@@ -98,6 +98,20 @@
   "label": "已下架",
   "source": "釋厚觀《空之探究講義》（2004）Word 講稿，福嚴佛學院講義（yl38：正文＋腳注釋群兩本書）",
   "licenseNote": "講義文字、圖表版權屬福嚴佛學院；內容如有出入，以福嚴佛學院講義網頁 https://www.fuyan.org.tw/lecture.html 為準。",
-  "note": "作者 2026-11-05 指示下架：同一份講義以單本書版 fuyan.adb 為準，yl38（正文＋腳注釋群兩本書）不再公開；兩站的檔案已刪除（404），舊版本記錄仍留在 deploy/adb-history.json。"
- }
+    "note": "作者 2026-11-05 指示下架：同一份講義以單本書版 fuyan.adb 為準，yl38（正文＋腳注釋群兩本書）不再公開；兩站的檔案已刪除（404），舊版本記錄仍留在 deploy/adb-history.json。"
+  },
+  "fosizhi.adb": {
+    "status": "available",
+    "label": "可下載",
+    "source": "資料來源：DILA 中國佛寺史志（CBETA convention TEI）",
+    "licenseNote": "僅供個人學習及學術研究使用；原始志書多屬公有領域古籍，本站的結構還原、標注與加工依此提供，內容正確性以 DILA 原庫為準。",
+    "description": "《中國佛寺史志》223 本，目錄多級、正文人名/地名與 authority.adb 互鏈 185,292 條、含 xrev 反連容器。搭配本站 authority.adb／taisho.adb／wxzj.adb 使用。"
+  },
+  "authority.adb": {
+    "status": "available",
+    "label": "可下載",
+    "source": "資料來源：DILA 佛學人名權威資料庫／佛學地名權威資料庫",
+    "licenseNote": "僅供個人學習及學術研究使用；權威資料以 DILA 原庫為準。",
+    "description": "佛學人名 49,688 ＋ 地名 59,490 權威記錄，每筆一個頁 id；提供 fosizhi.adb 的人名/地名逆鏈目標，並連大正藏／卍續藏出處。搭配本站 fosizhi.adb／taisho.adb／wxzj.adb 使用。"
+  }
 }
