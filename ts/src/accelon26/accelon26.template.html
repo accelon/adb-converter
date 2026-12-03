@@ -1923,6 +1923,9 @@
     border-radius: 5px; cursor: pointer; font: inherit; padding: 0 10px;
   }
   .searchBar button:hover { border-color: var(--accent); }
+  /* 關鍵字展開钮（取代舊「展開：…」下拉）：關＝灰底，聯集／正名＝accent 描邊＋填色，一眼可見狀態 */
+  #expandBtn { flex: 0 0 auto; white-space: nowrap; }
+  #expandBtn.on { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
   .searchBar select.modeSel {
     background: var(--panel); color: var(--fg); border: 1px solid var(--line);
     border-radius: 5px; cursor: pointer; font: inherit; font-size: 1em; padding: 0 4px;
@@ -2615,7 +2618,7 @@
         <div class="searchBar">
           <input type="search" id="query" placeholder="輸入詞，或 #行號後按 Enter（例：#123）" title="輸入詞會邊打邊查；#行號（可加 @db）按 Enter 跳到那一行" autocomplete="off" spellcheck="false">
           <span class="queryMode" id="queryMode" hidden></span>
-          <select id="expandMode" class="modeSel" title="關鍵字展開（需資料庫內建 expand 容器）：關＝原樣查；聯集＝同時查同族別稱（OR 排序）；正名＝換成權威正名"><option value="off">展開：關</option><option value="union">展開：聯集</option><option value="replace">展開：正名</option></select>
+          <button type="button" class="mini modeBtn" id="expandBtn" title="關鍵字展開" aria-pressed="false">𖣠</button>
           <button type="button" id="savedOpen" title="已存輸入：位置／此庫／全域（也可在輸入框空白時等待提示卡）">☆</button>
         </div>
         <div id="dirMeta" class="note"></div>
