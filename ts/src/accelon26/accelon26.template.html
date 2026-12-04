@@ -1190,10 +1190,13 @@
   .lineText .h[data-tag="小項"],
   .lineText .h[data-tag="子項"],
   .lineText .h[data-tag="孫項"],
-  .lineText .h[data-tag="曾項"] {
-    /* 厚觀法師 2026-12-02 450 二：「（1）與（2）（3）對齊、**A、B 對齊**」——《成佛之道》
-       的 A、B 是（1）下面的再一層科判（曾項），照同一條反白規則畫，才不會看起來像散在內文裡。
-       這一層之前只有《法華》系用 `lv=` 走過，反白名單裡沒有它。 */
+  .lineText .h[data-tag="曾項"],
+  .lineText .h[data-tag="玄項"] {
+    /* 厚觀法師 2026-12-04 463：（A）（玄項）也要反白＋依序縮排。原名單只到曾項（A、），
+       玄項（（A））沒進反白→（A）既不像科判反白、也不往內縮。納入後 kepanindent 給它
+       depth−base 的最內層縮排。注意玄項也用在 yl5 中論／yl6 十住（同為（A）級科判，一致反白）。
+       （承 2026-12-02 450 二：曾項的 A、B 是（1）下面的再一層科判，照同一條反白規則畫，
+       才不會看起來像散在內文裡；這一層之前只有《法華》系用 `lv=` 走過，反白名單裡沒有它。） */
     /* 厚觀法師 2026-11-30 426 二樣本 → 2026-12-01 440 回「正確」並定判準、442 給出
        「三十二個字」界線，作者 2026-12-01 11:1x 裁示「accelon26 逕改＋連程式發版」：
        《成佛之道講義》實際在用的 小節／小項／子項／孫項（發版時 1,395 條）正式納入反白，
@@ -1221,7 +1224,8 @@
   .lineText .h[data-tag="小項"] .noteRef,
   .lineText .h[data-tag="子項"] .noteRef,
   .lineText .h[data-tag="孫項"] .noteRef,
-  .lineText .h[data-tag="曾項"] .noteRef {
+  .lineText .h[data-tag="曾項"] .noteRef,
+  .lineText .h[data-tag="玄項"] .noteRef {
     /* 2026-12-01：這四層也進反白了，《中論講義》有 255 條、《十住毘婆沙論講義》14 條
        的注號就包在科判裡，比照上條一起提反差。 */
     color: var(--bg);
@@ -1236,7 +1240,8 @@
   .lineText .h[data-tag="小項"] .noteRef:hover,
   .lineText .h[data-tag="子項"] .noteRef:hover,
   .lineText .h[data-tag="孫項"] .noteRef:hover,
-  .lineText .h[data-tag="曾項"] .noteRef:hover {
+  .lineText .h[data-tag="曾項"] .noteRef:hover,
+  .lineText .h[data-tag="玄項"] .noteRef:hover {
     color: var(--bg);
     text-decoration: underline;
   }
