@@ -27,7 +27,8 @@ import { tagColorOf } from './tag-style';
 import { diffPage, findSession, onEditsChange, sourceKey } from './edit-session';
 import { decodeXmlEntities } from '../xml-entities';
 import { GLOSS_LANG_BADGE, GLOSS_LANG_NAME, foldGlossary, hasGlossary, loadGlossary, matchGlossaryAt } from './glossary';
-import { hasConcept, loadConcept, relatedConcepts, type ConceptItem } from './concept';
+import { hasConcept, loadConcept, relatedConcepts, conceptQuery, type ConceptItem } from './concept';
+import { loadExpand } from './expand';
 
 
 function editSessionNow() {
@@ -1199,6 +1200,15 @@ async function renderConcept() {
     if (list) list.innerHTML = '<p class="dim">此庫沒有 <code>concept</code> 容器。</p>';
     return;
   }
+  const exp = await loadExpand(reader);   // 點選檢索帶同族別稱（陳燊→維東 這類）
+  const searchCanon = (c: string | undefined): void => {
+    if (!c) return;
+    const pos = cp.byCanon.get(c);
+    const it = pos !== undefined ? cp.items[pos] : undefined;
+    const g = exp?.groupOf.get(c);
+    const q = it ? conceptQuery(it, g) : (g ? [c, ...g].join(' ') : c);
+    void runSearch(q, { subtoken: true });   // 詞內回退：釋葦一這類非索引 token 才搜得到
+  };
   const q = ($('#conceptQuery') as HTMLInputElement | null)?.value ?? '';
   const needle = q.trim();
   // 清單只收「有共現相關」的概念（作者 2026-12-03）：無 related ＝本頁死條目
@@ -1243,16 +1253,13 @@ async function renderConcept() {
     if (t?.dataset?.find) {
       ev.stopPropagation();
       const row = t.closest('.conceptItem') as HTMLElement | null;
-      const c = row?.dataset.canon;
-      // 帶「詞內」回退（跟 Enter 同）：正名可能不是索引 token（如「釋葦一」），否則 0 筆
-      if (c) void runSearch(c, { subtoken: true });
+      searchCanon(row?.dataset.canon);
       return;
     }
     const relHit = t?.closest('.conceptRelName') as HTMLElement | null;
     if (relHit) {
       ev.stopPropagation();
-      const c = relHit.dataset.canon;
-      if (c) void runSearch(c, { subtoken: true });
+      searchCanon(relHit.dataset.canon);
       return;
     }
     const row = t?.closest('.conceptItem') as HTMLElement | null;

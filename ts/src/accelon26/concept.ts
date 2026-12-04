@@ -13,7 +13,7 @@
  */
 import type { AdbReader } from './adb';
 
-export interface ConceptItem { id: number; canon: string; type: string; w: number; }
+export interface ConceptItem { id: number; canon: string; type: string; w: number; /** 語料實際出現的表面形（別稱優先）；點選搜索用 */ s?: string[] }
 export interface Concept {
   v: number;
   items: ConceptItem[];
@@ -75,4 +75,18 @@ export function conceptPosByName(cp: Concept, q: string): number {
 /** 列出提及量最高的 top-N 概念（做「概念雲」的預設集）。 */
 export function topConcepts(cp: Concept, n = 60): ConceptItem[] {
   return cp.items.slice().sort((a, b) => (b.w || 0) - (a.w || 0)).slice(0, n);
+}
+
+/**
+ * 點選概念→組檢索字串：canon ＋ 語料實際 surface（＋ expand 同族），空白分隔＝OR 排序。
+ * 修復（作者 2026-12-03 實測）：陳燊/慧空東/喜馬拉雅山脈 等真條目書中只用別稱
+ * （維東/慧空/大雪山），搜 canon 字面會 0 命中。
+ */
+export function conceptQuery(it: ConceptItem, extraGroup?: string[]): string {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const t of [it.canon, ...(it.s ?? []), ...(extraGroup ?? [])]) {
+    if (t && !seen.has(t)) { seen.add(t); out.push(t); }
+  }
+  return out.join(' ');
 }
