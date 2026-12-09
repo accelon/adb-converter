@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>科判逐筆確認</title>
+<link rel="stylesheet" href="kepan-data/vendor/codemirror.min.css">
+<link rel="stylesheet" href="kepan-data/style.css?v=20261209t">
+</head>
+<body>
+<div id="boot">載入中…</div>
+<header id="top">
+  <div class="bar1">
+    <div class="title">《…》<span>科判逐筆確認</span></div>
+    <div class="booksel">
+      <label for="bookSel">書目</label>
+      <select id="bookSel"></select>
+    </div>
+    <div class="filters" id="filters">
+      <button data-f="main" class="sel">待確認</button>
+      <button data-f="auto">自動建樹</button>
+      <button data-f="d">正文列舉</button>
+      <button data-f="all">全部</button>
+    </div>
+    <div class="right">
+      <span id="prog" title="待確認＝未標記短標題 B/C；A/P 已自動建樹，可切「自動建樹」抽查；D 正文列舉可切「正文列舉」"></span>
+      <button id="btnExport" title="把確認結果存成 JSON">匯出</button>
+      <button id="btnImport" title="讀回先前匯出的 JSON">匯入</button>
+      <input type="file" id="fileImport" accept=".json,application/json" hidden>
+    </div>
+  </div>
+  <div class="bar2">
+    <div class="curmeta">
+      <span id="qpos">—</span>
+      <span id="qtag" class="cm-tag"></span>
+      <span id="qhint"></span>
+    </div>
+    <div class="split">
+      <div class="kv"><b>科判</b><span id="pvHead"></span></div>
+      <div class="kv"><b>內文</b><span id="pvBody"></span></div>
+    </div>
+    <div class="controls">
+      <div class="stop">
+        <label>停止符號<span style="font-size:11px;color:var(--dim)">（其後留作內文）</span></label>
+        <span class="presets" id="presets">
+          <button data-s="：">：</button><button data-s="，">，</button><button data-s="。">。</button><button data-s="、">、</button><button data-s="；">；</button><button data-s="【">【</button><button data-s="（">（</button><button data-s="《">《</button><button data-s="">不切</button>
+        </span>
+        <input id="stopInput" maxlength="6" placeholder="不切">
+      </div>
+      <div class="level">
+        <label>層級</label>
+        <button id="lvMinus" class="lvbtn" title="降一層">−</button>
+        <span id="lvVal" class="lvval">6</span>
+        <button id="lvPlus" class="lvbtn" title="升一層">+</button>
+        <span id="lvAuto" style="font-size:12px;color:var(--dim)"></span>
+      </div>
+      <div class="acts">
+        <button class="yes" id="btnYes" title="是科判（Y / Enter）">✓ 是</button>
+        <button class="no" id="btnNo" title="不是科判（N）">✗ 非</button>
+        <button id="btnSkip" title="略過（空格）">↓ 略</button>
+        <button id="btnPrev" title="上一筆（↑ / ←）">↑ 上</button>
+      </div>
+    </div>
+  </div>
+</header>
+<main>
+  <aside id="left">
+    <div class="pane-h"><span>科判樹（即時）</span><span id="treeCount"></span></div>
+    <div class="chapterbar" id="chapterbar"><span class="ch-label">章節</span></div>
+    <div id="tree"></div>
+  </aside>
+  <section id="right">
+    <div class="pane-h">
+      <span>科文（依層級塗色）<span id="cmInfo"></span></span>
+      <span class="ctx">
+        <button id="btnCollapse" title="把所有內文收摺成小標記">▸ 收起內文</button>
+        <button id="btnExpand" title="展開全部內文">展開全部</button>
+      </span>
+    </div>
+    <div class="legend">
+      <span class="lg-hint">點一行可加入候選</span>
+      <span class="lg kpb-lv1">1 品</span>
+      <span class="lg kpb-lv2">2 章</span>
+      <span class="lg kpb-lv3">3 小章</span>
+      <span class="lg kpb-lv4">4 節</span>
+      <span class="lg kpb-lv5">5 小節</span>
+      <span class="lg kpb-lv6">6 小項</span>
+      <span class="lg kpb-lv7">7 子項</span>
+      <span class="lg kpb-lv8">8 孫項</span>
+      <span class="lg kpb-lv9">9 曾項</span>
+      <span class="lg kpb-lv10">10 玄項</span>
+    </div>
+    <div id="cmHost"></div>
+  </section>
+</main>
+<div id="toast"></div>
+<div id="exportModal" class="modal" hidden>
+  <div class="modal-box">
+    <div class="modal-h"><span>匯出確認結果</span><span id="exportInfo"></span></div>
+    <textarea id="exportText" readonly spellcheck="false"></textarea>
+    <div class="modal-acts">
+      <button id="btnDownloadExport">下載 JSON</button>
+      <button id="btnCopyExport">複製 JSON</button>
+      <button id="btnCloseExport">關閉</button>
+    </div>
+  </div>
+</div>
+<script src="kepan-data/vendor/codemirror.min.js"></script>
+<script src="kepan-data/books.js?v=20261209t"></script>
+<script>
+/* 依 ?book= 同步載入該書資料（meta＋text 段），確保在 app.js 之前就绪 */
+(function () {
+  var b = (new URLSearchParams(location.search).get('book')) || (window.KEPAN_BOOKS && window.KEPAN_BOOKS[0] && window.KEPAN_BOOKS[0].id) || 'cfzd';
+  window.KEPAN_BOOK_ID = b;
+  var v = '20261209t';
+  var files = ['meta.js', 'text-1.js', 'text-2.js', 'text-3.js'];
+  document.write(files.map(function (f) {
+    return '<scr' + 'ipt src="kepan-data/' + b + '/' + f + '?v=' + v + '"></scr' + 'ipt>';
+  }).join(''));
+})();
+</script>
+<script src="kepan-data/app.js?v=20261209t"></script>
+<script>
+/* 選書下拉：切換即帶 ?book= 重新載入 */
+(function () {
+  var sel = document.getElementById('bookSel');
+  if (!sel) return;
+  var cur = window.KEPAN_BOOK_ID || 'cfzd';
+  var list = window.KEPAN_BOOKS || [];
+  if (list.length <= 1) { sel.disabled = list.length < 1; }
+  list.forEach(function (b) {
+    var o = document.createElement('option');
+    o.value = b.id; o.textContent = b.name;
+    if (b.id === cur) o.selected = true;
+    sel.appendChild(o);
+  });
+  sel.onchange = function () {
+    var p = new URLSearchParams(location.search);
+    p.set('book', sel.value);
+    location.search = p.toString();
+  };
+})();
+</script>
+</body>
+</html>
