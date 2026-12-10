@@ -650,25 +650,40 @@
   }
   function renderTree(focusI) {
     var items = [];
+    var inTree = {};
+    // 已確認（綠）：所有 ok 決策（含 A/P 自動建樹 ＋ 人工按「是」）
     Object.keys(state.dec).forEach(function (k) {
       var i = +k, d = state.dec[k];
       if (!d.ok) return;
-      items.push({ i: i, lv: d.level, text: headFor(i, d.stop), auto: !!d.auto });
+      items.push({ i: i, lv: d.level, text: headFor(i, d.stop), ok: true });
+      inTree[i] = 1;
+    });
+    // 待他確認（棕）：未決的 B/C 候選 ＋ 手動加入未決者
+    META.cands.forEach(function (c) {
+      if (c.tier !== 'B' && c.tier !== 'C') return;
+      if (state.dec[c.i] || inTree[c.i]) return;
+      items.push({ i: c.i, lv: effLevel(c.i), text: headFor(c.i, effStop(c.i)), ok: false });
+      inTree[c.i] = 1;
+    });
+    state.manual.forEach(function (i) {
+      if (state.dec[i] || inTree[i]) return;
+      items.push({ i: i, lv: effLevel(i), text: headFor(i, effStop(i)), ok: false });
+      inTree[i] = 1;
     });
     items.sort(function (a, b) { return a.i - b.i; });
     var root = { ch: [] }, st = [{ lv: 0, n: root }];
     items.forEach(function (it) {
       while (st.length > 1 && st[st.length - 1].lv >= it.lv) st.pop();
-      var node = { i: it.i, text: it.text, lv: it.lv, auto: it.auto, ch: [] };
+      var node = { i: it.i, text: it.text, lv: it.lv, ok: it.ok, ch: [] };
       st[st.length - 1].n.ch.push(node);
       st.push({ lv: it.lv, n: node });
     });
-    var count = 0, html = '<div class="root">《' + esc(BOOK) + '》</div>';
+    var count = 0, nOk = 0, nPend = 0, html = '<div class="root">《' + esc(BOOK) + '》</div>';
     (function rec(list, prefix, depth) {
       list.forEach(function (n, idx) {
         var num = prefix ? prefix + '.' + (idx + 1) : String(idx + 1);
-        count++;
-        html += '<div class="tn' + (n.auto ? ' auto' : '') + (n.i === state.cur ? ' cur' : '') + '" data-i="' + n.i + '" style="padding-left:' + (6 + (depth - 1) * 13) + 'px" title="' + (n.auto ? '自動建樹' : '已確認') + ' · 層級 ' + n.lv + '">'
+        count++; if (n.ok) nOk++; else nPend++;
+        html += '<div class="tn ' + (n.ok ? 'ok' : 'pend') + (n.i === state.cur ? ' cur' : '') + '" data-i="' + n.i + '" style="padding-left:' + (6 + (depth - 1) * 13) + 'px" title="' + (n.ok ? '已確認' : '待確認') + ' · 層級 ' + n.lv + '">'
           + '<span class="num">' + num + '</span>'
           + '<span class="lv kpb-lv' + n.lv + '">L' + n.lv + '</span>'
           + '<span class="t">' + treeText(treeLabel(n.text || '（無標題）')) + '</span></div>';
@@ -680,7 +695,7 @@
     }
     var box = $('tree');
     box.innerHTML = html;
-    $('treeCount').textContent = count ? count + ' 個節點' : '';
+    $('treeCount').textContent = '已確認 ' + nOk + ' · 待確認 ' + nPend;
     if (focusI != null) scrollTreeTo(focusI);
   }
   function renderProgress() {

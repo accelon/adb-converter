@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>科判逐筆確認</title>
 <link rel="stylesheet" href="kepan-data/vendor/codemirror.min.css">
-<link rel="stylesheet" href="kepan-data/style.css?v=20261209t">
+<link rel="stylesheet" href="kepan-data/style.css?v=20261210a">
 </head>
 <body>
 <div id="boot">載入中…</div>
@@ -65,7 +65,7 @@
 </header>
 <main>
   <aside id="left">
-    <div class="pane-h"><span>科判樹（即時）</span><span id="treeCount"></span></div>
+    <div class="pane-h"><span>科判樹（即時）</span><span id="treeCount"></span><span class="treekey"><b class="kg">已確認</b> <b class="kb">待確認</b></span></div>
     <div class="chapterbar" id="chapterbar"><span class="ch-label">章節</span></div>
     <div id="tree"></div>
   </aside>
@@ -106,20 +106,20 @@
   </div>
 </div>
 <script src="kepan-data/vendor/codemirror.min.js"></script>
-<script src="kepan-data/books.js?v=20261209t"></script>
+<script src="kepan-data/books.js?v=20261210a"></script>
 <script>
 /* 依 ?book= 同步載入該書資料（meta＋text 段），確保在 app.js 之前就绪 */
 (function () {
   var b = (new URLSearchParams(location.search).get('book')) || (window.KEPAN_BOOKS && window.KEPAN_BOOKS[0] && window.KEPAN_BOOKS[0].id) || 'cfzd';
   window.KEPAN_BOOK_ID = b;
-  var v = '20261209t';
+  var v = '20261210a';
   var files = ['meta.js', 'text-1.js', 'text-2.js', 'text-3.js'];
   document.write(files.map(function (f) {
     return '<scr' + 'ipt src="kepan-data/' + b + '/' + f + '?v=' + v + '"></scr' + 'ipt>';
   }).join(''));
 })();
 </script>
-<script src="kepan-data/app.js?v=20261209t"></script>
+<script src="kepan-data/app.js?v=20261210a"></script>
 <script>
 /* 選書下拉：切換即帶 ?book= 重新載入 */
 (function () {
