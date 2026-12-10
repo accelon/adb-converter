@@ -60,6 +60,26 @@
   function treeText(s) {
     return esc(s).replace(/&lt;原頁 p="([\d\-]+)"\s*\/&gt;/g, '<span class="pref">p.$1</span>');
   }
+  // 法師 12-10 裁定（UID 546）：他的科判都帶序號（壹（壹）一（一）1（1）A（A）a（a）等）或「※」；
+  // 無記號者＝本文，不納入科判樹與待確認名單。只影響顯示，不刪除任何已存決策（行號不變）。
+  var MK_RX = [
+    /^[甲乙丙丁戊己庚辛壬癸]、/,
+    /^[（(][甲乙丙丁戊己庚辛壬癸][）)]/,
+    /^[壹貳參肆伍陸柒捌玖拾]+、/,
+    /^[（(][壹貳參肆伍陸柒捌玖拾]+[）)]/,
+    /^[一二三四五六七八九十]+、/,
+    /^[（(][一二三四五六七八九十]+[）)]/,
+    /^\d{1,2}[、.]/,
+    /^[（(]\d{1,2}[）)]/,
+    /^[A-Za-z][、．]/,
+    /^[（(][A-Za-z][）)]/,
+    /^※/
+  ];
+  function hasMarker(t) {
+    t = String(t || '').replace(/^(?:<原頁 p="[\d\-]+"\/>\s*)+/, '');
+    for (var k = 0; k < MK_RX.length; k++) if (MK_RX[k].test(t)) return true;
+    return false;
+  }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
   }
@@ -104,6 +124,7 @@
       else if (f === 'auto') ok = !!(state.dec[i] && state.dec[i].auto);
       else if (f === 'd') ok = (tr === 'D');
       else ok = true;
+      if (ok && (f === 'main' || f === 'auto') && !hasMarker(LINES[i] ? LINES[i].t : '')) ok = false;
       if (ok) arr.push(i);
     });
     arr.sort(function (a, b) { return a - b; });
@@ -119,6 +140,7 @@
     var n = 0;
     META.cands.forEach(function (c) {
       if (c.tier !== 'A' && c.tier !== 'P') return;
+      if (c.tier !== 'P' && !hasMarker(LINES[c.i] ? LINES[c.i].t : '')) return;
       if (state.dec[c.i]) return;
       var stop = defaultStop(LINES[c.i]);
       state.dec[c.i] = { ok: true, auto: true, stop: stop, level: c.level, head: headFor(c.i, stop) };
@@ -655,18 +677,23 @@
     Object.keys(state.dec).forEach(function (k) {
       var i = +k, d = state.dec[k];
       if (!d.ok) return;
+      // P（品/章）是章節導航骨架，豁免記號過濾；其餘（含法師手動判定）無記號者依 546 裁定退出樹
+      var isP = !!(CAND[i] && CAND[i].tier === 'P');
+      if (!isP && !hasMarker(LINES[i] ? LINES[i].t : '')) return;
       items.push({ i: i, lv: d.level, text: headFor(i, d.stop), ok: true });
       inTree[i] = 1;
     });
     // 待他確認（棕）：未決的 B/C 候選 ＋ 手動加入未決者
     META.cands.forEach(function (c) {
       if (c.tier !== 'B' && c.tier !== 'C') return;
+      if (!hasMarker(LINES[c.i] ? LINES[c.i].t : '')) return;
       if (state.dec[c.i] || inTree[c.i]) return;
       items.push({ i: c.i, lv: effLevel(c.i), text: headFor(c.i, effStop(c.i)), ok: false });
       inTree[c.i] = 1;
     });
     state.manual.forEach(function (i) {
       if (state.dec[i] || inTree[i]) return;
+      if (!hasMarker(LINES[i] ? LINES[i].t : '')) return;
       items.push({ i: i, lv: effLevel(i), text: headFor(i, effStop(i)), ok: false });
       inTree[i] = 1;
     });
