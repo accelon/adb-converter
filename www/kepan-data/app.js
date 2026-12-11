@@ -34,9 +34,12 @@
   META.cands.forEach(function (c) { CAND[c.i] = c; });
   var TIER_NAME = { A: '已標記', B: '未標記', C: '未標記', D: '正文列舉', P: '品', M: '手動加入' };
   var MAXLV = 10;
-  var RULE_VERSION = 3;
+  // 4（2026-12-11 ＃552–＃555）：停止符切下去只剩序號時不切，整行作科文；自動節點依此重算
+  var RULE_VERSION = 4;
+  // 顯示用修訂號：同一天上線過好幾版，法師靠標題這一個字母就知道自己吃到哪一版（＃550 標籤修正＝e、＃555 全部補上＝f）
+  var REV = 'g';
 
-  var state = { dec: {}, manual: [], draft: {}, filter: 'main', cur: null, seed: 0, ruleVersion: 0 };
+  var state = { dec: {}, manual: [], draft: {}, filter: 'main', cur: null, seed: 0, ruleVersion: 0, author: '' };
   var CHAPTERS = [];
   var curLevel = 6;
   var els = {};
@@ -73,7 +76,8 @@
     /^[（(]\d{1,2}[）)]/,
     /^[A-Za-z][、．]/,
     /^[（(][A-Za-z][）)]/,
-    /^※/
+    /^※/,
+    /^☆/  /* 法師 12-10 裁示（UID 548）：「☆☆」也算記號，「☆☆ 同歸佛道」留在樹上 */
   ];
   function hasMarker(t) {
     t = String(t || '').replace(/^(?:<原頁 p="[\d\-]+"\/>\s*)+/, '');
@@ -98,6 +102,7 @@
         state.cur = (typeof s.cur === 'number') ? s.cur : null;
         state.seed = s.seed || 0;
         state.ruleVersion = s.ruleVersion || 0;
+        if (typeof s.author === 'string') state.author = s.author;
       }
     } catch (e) {}
   }
@@ -175,12 +180,32 @@
     for (var k = 0; k < rules.length; k++) if (rules[k][0].test(t)) return rules[k][1];
     return 6;
   }
+  // 法師 12-10 ＃550：第二章「十三、」「十五、」在書裡把頁碼寫成明文「（p.64、p.98）」，
+  // 而不是別處那種隱藏的 <原頁 p=".."/> 標記；停止符選「（」時，標籤在頁碼前就斷掉，
+  // 畫面上只剩序號。這裡**只在「序號後立刻就是頁碼」時**跳過那一整段頁碼，再往下一個停止符切，
+  // 標題就回來了；句子中間／結尾才出現的（p.…）一律不動（免得別頁的標籤被順手改樣）。
+  var PAGE_REF_RX = /^（p{1,2}\.[0-9０-９]+(?:[、，,\-–—\s]+p{1,2}\.[0-9０-９]+)*[、，,\-–—\s]*[0-9０-９]*）/;
+  var SEQ_ONLY_RX = /^[（(]?([0-9A-Za-z]{1,3}|[〇一二三四五六七八九十佰仟壹貳參肆伍陸柒捌玖拾]{1,4})[）)]?[、.．]\s*$/;
+  // 法師 ＃553／＃554／＃555（2026-12-10～11）：「凡是\*有序號而沒有內文的，請全部補上\*」。
+  // 現行停止符（：／【／（／《）切下去只剩一個序號時，畫面上就只有「1、」「（一）」「（2）」這種空標題——
+  // 序號写成全形括號、後面沒有「、」的（（一）（2））也一樣要算進去。這一條比 SEQ_ONLY_RX 寬，
+  // 只用来決定「要不要干脆不切」，不改動任何文字、不刪任何決策（行號不變）。
+  var SEQ_BARE_RX = /^[（(]?\s*(?:[0-9０-９]{1,3}|[〇一二三四五六七八九十佰仟壹貳參肆伍陸柒捌玖拾]{1,4}|[A-Za-z]{1,2}|[甲乙丙丁戊己庚辛壬癸])\s*(?:[）)]\s*[、.．。：:，,]?|[、.．])?\s*$/;
+  function seqBare(s) {
+    s = String(s || '').replace(/<原頁 p="[\d\-]+"\/>/g, '').trim();
+    return !!s && SEQ_BARE_RX.test(s);
+  }
   function stopIndex(L, stop) {
     if (!stop) return -1;
     var start = 0;
     if (stop === '（' && /^[（(]/.test(L.t)) start = 1;
     else if ((stop === '【' || stop === '《') && L.t.charAt(0) === stop) start = 1;
-    return L.t.indexOf(stop, start);
+    var k = L.t.indexOf(stop, start);
+    if (stop === '（' && k >= 0 && SEQ_ONLY_RX.test(L.t.slice(0, k))) {
+      var m = PAGE_REF_RX.exec(L.t.slice(k));
+      if (m) return L.t.indexOf('（', k + m[0].length);   // 跳過頁碼，找下一個（；沒有就回 -1（整行當標題）
+    }
+    return k;
   }
   function defaultStop(L) {
     // 使用者裁定：有「：」先用「：」；否則【、（、《 取最前面的一個作停止符
@@ -197,7 +222,11 @@
       var p = t.indexOf(sym, start);
       if (p >= 0 && (best < 0 || p < best)) { best = p; bestSym = sym; }
     }
-    if (best >= 0) return bestSym;
+    if (best >= 0) {
+      // 切在這裡就只剩序號 ⇒ 不切，整行當標題（法師 ＃555「全部補上」）
+      if (seqBare(t.slice(0, best))) return '';
+      return bestSym;
+    }
     if (L.h && L.t.slice(0, L.h.length) === L.h) {
       var rest = L.t.slice(L.h.length);
       if (rest && '，。；、'.indexOf(rest[0]) >= 0) return rest[0];
@@ -298,6 +327,13 @@
       cm.addLineClass(i, 'wrap', 'kp-rej');
     } else {
       cm.removeLineClass(i, 'wrap', 'kp-rej');
+    }
+    // 法師 12-10 方案二：人工按「是」確認的行——淡綠底＋左粗框線，捲回去一眼認得。
+    // 走 'background' 層（同 cm-cur 的已驗證做法；'wrap' 落在無基底類的 DIV，CSS 選不到）
+    if (d && d.ok && !d.auto) {
+      cm.addLineClass(i, 'background', 'kp-mok');
+    } else {
+      cm.removeLineClass(i, 'background', 'kp-mok');
     }
   }
   function decorateStatic() {
@@ -444,14 +480,30 @@
   }
 
   /* ---------- 畫布定位 ---------- */
-  function setCurrentLine(i) {
+  var scrollAnim = null;
+  function smoothScrollTo(target) {
+    // 法師 12-10 反映「點非後一跳很遠」⇒ 移動改平順捲動（Yap 裁定方案一）
+    var sc = cm.getScrollerElement();
+    var y0 = sc.scrollTop;
+    if (Math.abs(target - y0) < 4) { cm.scrollTo(null, target); return; }
+    if (scrollAnim) cancelAnimationFrame(scrollAnim);
+    var t0 = Date.now(), dur = 480;
+    var step = function () {
+      var p = Math.min(1, (Date.now() - t0) / dur);
+      var e = 1 - Math.pow(1 - p, 3);
+      cm.scrollTo(null, y0 + (target - y0) * e);
+      scrollAnim = (p < 1) ? requestAnimationFrame(step) : null;
+    };
+    scrollAnim = requestAnimationFrame(step);
+  }
+  function setCurrentLine(i, smooth) {
     if (curLine !== null && curLine !== i) cm.removeLineClass(curLine, 'background', 'cm-cur');
     curLine = i;
     if (i !== null) cm.addLineClass(i, 'background', 'cm-cur');
     if (i === null) return;
     var sc = cm.getScrollerElement();
-    var top = cm.heightAtLine(i, 'local') - sc.clientHeight * 0.32;
-    cm.scrollTo(null, Math.max(0, top));
+    var top = Math.max(0, cm.heightAtLine(i, 'local') - sc.clientHeight * 0.32);
+    if (smooth) smoothScrollTo(top); else cm.scrollTo(null, top);
   }
   function scrollElIntoTree(el) {
     var box = $('tree');
@@ -512,11 +564,11 @@
     updatePreview();
   }
 
-  function setCur(i) {
+  function setCur(i, smooth) {
     if (i === null || i < 0 || i >= TOTAL) return;
     state.cur = i;
     updateTop(i);
-    setCurrentLine(i);
+    setCurrentLine(i, smooth);
     markTreeCur(i);
     updateChapterNav();
     saveSoon();
@@ -619,13 +671,16 @@
     if (i === null) return;
     var stop = $('stopInput').value || '';
     var lv = curLevel || 6;
-    state.dec[i] = { ok: ok, stop: stop, level: lv, head: headFor(i, stop) };
+    state.dec[i] = { ok: ok, stop: stop, level: lv, head: headFor(i, stop), auto: false };
     delete state.draft[i];
     paintLine(i);
     scheduleTree(i);
     renderProgress();
-    advance(i);
+    // 法師 12-10 方案（UID 548）：點「是／非」只記錄並就地強調，**不再立刻跳下一筆**；
+    // 要往下走請按 Space／「下一筆待定」，改平順捲動，不再一跳很遠、難找回原處。
     saveSoon();
+    toast(ok ? '已標「是」（本筆高亮）· 按 Space／「下一筆待定」往下'
+             : '已標「非」· 按 Space／「下一筆待定」往下');
   }
   function advance(from) {
     var q = queue();
@@ -639,7 +694,7 @@
     }
     for (var step = 1; step <= q.length; step++) {
       var j = q[(pos + step + q.length) % q.length];
-      if (isPending(j)) { setCur(j); return; }
+      if (isPending(j)) { setCur(j, true); return; }
     }
     setCur(from);
     toast('目前範圍已全部確認');
@@ -648,12 +703,18 @@
     var q = queue(); if (!q.length) return;
     var i = state.cur, pos = q.indexOf(i);
     if (pos < 0) pos = 0;
-    setCur(q[(pos - 1 + q.length) % q.length]);
+    setCur(q[(pos - 1 + q.length) % q.length], true);
   }
   function skip() {
-    var q = queue(); if (!q.length) return;
-    var i = state.cur, pos = q.indexOf(i);
-    setCur(q[(pos + 1) % q.length]);
+    // 「下一筆待定」：平順捲動到下一筆尚未決定的（法師 12-10 方案三）
+    var q = queue(); if (!q.length) { toast('此範圍沒有可看的條目'); return; }
+    var pos = q.indexOf(state.cur);
+    if (pos < 0) pos = -1;
+    for (var step = 1; step <= q.length; step++) {
+      var j = q[(pos + step + q.length) % q.length];
+      if (isPending(j)) { setCur(j, true); return; }
+    }
+    toast('本範圍已全部過濾完');
   }
 
   /* ---------- 樹 ---------- */
@@ -680,7 +741,7 @@
       // P（品/章）是章節導航骨架，豁免記號過濾；其餘（含法師手動判定）無記號者依 546 裁定退出樹
       var isP = !!(CAND[i] && CAND[i].tier === 'P');
       if (!isP && !hasMarker(LINES[i] ? LINES[i].t : '')) return;
-      items.push({ i: i, lv: d.level, text: headFor(i, d.stop), ok: true });
+      items.push({ i: i, lv: d.level, text: headFor(i, d.stop), ok: true, man: !d.auto });
       inTree[i] = 1;
     });
     // 待他確認（棕）：未決的 B/C 候選 ＋ 手動加入未決者
@@ -701,7 +762,7 @@
     var root = { ch: [] }, st = [{ lv: 0, n: root }];
     items.forEach(function (it) {
       while (st.length > 1 && st[st.length - 1].lv >= it.lv) st.pop();
-      var node = { i: it.i, text: it.text, lv: it.lv, ok: it.ok, ch: [] };
+      var node = { i: it.i, text: it.text, lv: it.lv, ok: it.ok, man: it.man, ch: [] };
       st[st.length - 1].n.ch.push(node);
       st.push({ lv: it.lv, n: node });
     });
@@ -710,7 +771,7 @@
       list.forEach(function (n, idx) {
         var num = prefix ? prefix + '.' + (idx + 1) : String(idx + 1);
         count++; if (n.ok) nOk++; else nPend++;
-        html += '<div class="tn ' + (n.ok ? 'ok' : 'pend') + (n.i === state.cur ? ' cur' : '') + '" data-i="' + n.i + '" style="padding-left:' + (6 + (depth - 1) * 13) + 'px" title="' + (n.ok ? '已確認' : '待確認') + ' · 層級 ' + n.lv + '">'
+        html += '<div class="tn ' + (n.ok ? (n.man ? 'ok mok' : 'ok') : 'pend') + (n.i === state.cur ? ' cur' : '') + '" data-i="' + n.i + '" style="padding-left:' + (6 + (depth - 1) * 13) + 'px" title="' + (n.ok ? (n.man ? '法師已手動確認' : '自動建樹') : '待確認') + ' · 層級 ' + n.lv + '">'
           + '<span class="num">' + num + '</span>'
           + '<span class="lv kpb-lv' + n.lv + '">L' + n.lv + '</span>'
           + '<span class="t">' + treeText(treeLabel(n.text || '（無標題）')) + '</span></div>';
@@ -758,10 +819,11 @@
   /* ---------- 匯出／匯入 ---------- */
   function buildExport() {
     var out = {
-      version: 3,
+      version: 4,
       book: META.book,
       source: META.source,
       exportedAt: new Date().toISOString(),
+      author: state.author || '',
       counts: {},
       decisions: [],
       rejected: [],
@@ -779,13 +841,14 @@
       var L = LINES[i], d = state.dec[i], tr = tierOf(i);
       if (!out.byTier[tr]) out.byTier[tr] = { confirmed: 0, rejected: 0, undecided: 0, auto: 0 };
       if (!d) { out.undecided.push(i); out.byTier[tr].undecided++; return; }
-      if (!d.ok) { out.rejected.push(i); out.byTier[tr].rejected++; return; }
+      if (!d.ok) { out.rejected.push({ line: i, by: out.author }); out.byTier[tr].rejected++; return; }
       out.decisions.push({
         line: i,
         page: L.pg || '',
         tag: CAND[i] ? (CAND[i].tag || '') : '',
         tier: tr,
         auto: !!d.auto,
+        by: out.author,
         stop: d.stop || '',
         level: d.level,
         text: headFor(i, d.stop),
@@ -839,6 +902,10 @@
       try {
         var j = JSON.parse(r.result);
         var nd = {}, n = 0;
+        if (typeof j.author === 'string' && j.author) {
+          state.author = j.author;
+          var _ai = $('authorInput'); if (_ai) _ai.value = j.author;
+        }
         if (Array.isArray(j.decisions)) {
           j.decisions.forEach(function (d) {
             if (typeof d.line === 'number') {
@@ -848,7 +915,8 @@
           });
         }
         if (Array.isArray(j.rejected)) {
-          j.rejected.forEach(function (i) {
+          j.rejected.forEach(function (item) {
+            var i = (item && typeof item === 'object') ? item.line : item;
             if (typeof i === 'number') { nd[i] = { ok: false, auto: false, stop: '', level: 0, head: '' }; n++; }
           });
         }
@@ -900,7 +968,7 @@
   // 通用 reader：把書名寫進分頁標題與左上標題列（HTML 內為佔位，由資料決定）
   document.title = '科判逐筆確認 · ' + BOOK;
   var titleEl = document.querySelector('#top .title');
-  if (titleEl) titleEl.innerHTML = '《' + esc(BOOK) + '》<span>科判逐筆確認</span>';
+  if (titleEl) titleEl.innerHTML = '《' + esc(BOOK) + '》<span>科判逐筆確認</span><span class="kpver" id="kpVer" style="margin-left:8px;font-size:12px;color:var(--dim);font-weight:normal">版本 ' + esc(META.generated || '2026-12-10') + '（' + REV + '）' + (META.adbCode ? '｜書庫 ' + esc(META.adbTime || '') + '／' + esc(META.adbCode) : '') + '</span>';
 
   decorateStatic();
   cm.operation(function () {
@@ -1008,6 +1076,16 @@
     if (e.target.files && e.target.files[0]) importJSON(e.target.files[0]);
     e.target.value = '';
   });
+  var authorInput = $('authorInput');
+  if (authorInput) {
+    authorInput.value = state.author || '';
+    authorInput.addEventListener('input', function () {
+      state.author = authorInput.value.trim().slice(0, 24);
+      saveSoon();
+    });
+  }
+  var kpVer = $('kpVer');
+  if (kpVer) kpVer.textContent = '版本 ' + (META.generated || '2026-12-10') + '（' + REV + '）' + (META.adbCode ? '｜書庫 ' + (META.adbTime || '') + '／' + META.adbCode : '');
   $('btnCollapse').addEventListener('click', function () { buildFolds(); toast('內文已收摺'); });
   $('btnExpand').addEventListener('click', function () { expandAll(); toast('內文已全部展開'); });
 
@@ -1043,6 +1121,7 @@
 
   window.__kepan = {
     state: state, cm: cm, META: META, LINES: LINES, queue: queue, buildExport: buildExport,
+    importJSON: importJSON, save: save,
     folds: function () { return foldMarks; }, renderTree: renderTree, renderProgress: renderProgress,
     setFilter: setFilter, setCur: setCur, decorateLine: decorateLine, setGutter: setGutter,
     buildFolds: buildFolds, expandAll: expandAll

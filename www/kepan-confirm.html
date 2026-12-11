@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>科判逐筆確認</title>
 <link rel="stylesheet" href="kepan-data/vendor/codemirror.min.css">
-<link rel="stylesheet" href="kepan-data/style.css?v=20261210b">
+<link rel="stylesheet" href="kepan-data/style.css?v=20261210e">
 </head>
 <body>
 <div id="boot">載入中…</div>
 <header id="top">
   <div class="bar1">
-    <div class="title">《…》<span>科判逐筆確認</span></div>
+    <div class="title">《…》<span>科判逐筆確認</span><span class="kpver" id="kpVer" style="margin-left:8px;font-size:12px;color:var(--dim);font-weight:normal"></span></div>
     <div class="booksel">
       <label for="bookSel">書目</label>
       <select id="bookSel"></select>
@@ -23,6 +23,7 @@
       <button data-f="all">全部</button>
     </div>
     <div class="right">
+      <label class="authorwrap" title="多位同修分工時，各自填自己的名字；匯出時小騰會把作者寫進每一筆記錄，方便合併">作者<input id="authorInput" class="authorInput" maxlength="24" placeholder="填你的名字" autocomplete="off" style="width:96px;margin-left:4px;padding:2px 6px;border:1px solid var(--accent);border-radius:4px;background:transparent;color:inherit;font:inherit"></label>
       <span id="prog" title="待確認＝未標記短標題 B/C；A/P 已自動建樹，可切「自動建樹」抽查；D 正文列舉可切「正文列舉」"></span>
       <button id="btnExport" title="把確認結果存成 JSON">匯出</button>
       <button id="btnImport" title="讀回先前匯出的 JSON">匯入</button>
@@ -55,9 +56,9 @@
         <span id="lvAuto" style="font-size:12px;color:var(--dim)"></span>
       </div>
       <div class="acts">
-        <button class="yes" id="btnYes" title="是科判（Y / Enter）">✓ 是</button>
-        <button class="no" id="btnNo" title="不是科判（N）">✗ 非</button>
-        <button id="btnSkip" title="略過（空格）">↓ 略</button>
+        <button class="yes" id="btnYes" title="是科判（Y / Enter）——只記錄，不會跳走">✓ 是</button>
+        <button class="no" id="btnNo" title="不是科判（N）——只記錄，不會跳走">✗ 非</button>
+        <button id="btnSkip" title="下一筆待定（Space）——平順捲動過去，不再一跳很遠">→ 待定</button>
         <button id="btnPrev" title="上一筆（↑ / ←）">↑ 上</button>
       </div>
     </div>
@@ -65,7 +66,7 @@
 </header>
 <main>
   <aside id="left">
-    <div class="pane-h"><span>科判樹（即時）</span><span id="treeCount"></span><span class="treekey"><b class="kg">已確認</b> <b class="kb">待確認</b></span></div>
+    <div class="pane-h"><span>科判樹（即時）</span><span id="treeCount"></span><span class="treekey"><b class="kg">自動已確認</b> <b class="km">法師確認</b> <b class="kb">待確認</b></span></div>
     <div class="chapterbar" id="chapterbar"><span class="ch-label">章節</span></div>
     <div id="tree"></div>
   </aside>
@@ -78,7 +79,7 @@
       </span>
     </div>
     <div class="legend">
-      <span class="lg-hint">點一行可加入候選</span>
+      <span class="lg-hint">點一行可加入候選 · Y／Enter＝是、N＝非（按後**原地不動**）、Space＝下一筆待定（平順捲動）、↑／←＝上一筆</span>
       <span class="lg kpb-lv1">1 品</span>
       <span class="lg kpb-lv2">2 章</span>
       <span class="lg kpb-lv3">3 小章</span>
@@ -106,20 +107,21 @@
   </div>
 </div>
 <script src="kepan-data/vendor/codemirror.min.js"></script>
-<script src="kepan-data/books.js?v=20261210b"></script>
+<script src="kepan-data/books.js?v=20261210e"></script>
 <script>
 /* 依 ?book= 同步載入該書資料（meta＋text 段），確保在 app.js 之前就绪 */
 (function () {
   var b = (new URLSearchParams(location.search).get('book')) || (window.KEPAN_BOOKS && window.KEPAN_BOOKS[0] && window.KEPAN_BOOKS[0].id) || 'cfzd';
   window.KEPAN_BOOK_ID = b;
-  var v = '20261210b';
-  var files = ['meta.js', 'text-1.js', 'text-2.js', 'text-3.js'];
-  document.write(files.map(function (f) {
-    return '<scr' + 'ipt src="kepan-data/' + b + '/' + f + '?v=' + v + '"></scr' + 'ipt>';
+  var vm = '20261211g';   // meta.js 含書庫辨識碼，內容有變 → 升版重抓
+  var vt = '20261210e';   // text-*.js 內容未變 → 維持快取，省 ~900 KB 流量
+  var files = [['meta.js', vm], ['text-1.js', vt], ['text-2.js', vt], ['text-3.js', vt]];
+  document.write(files.map(function (p) {
+    return '<scr' + 'ipt src="kepan-data/' + b + '/' + p[0] + '?v=' + p[1] + '"></scr' + 'ipt>';
   }).join(''));
 })();
 </script>
-<script src="kepan-data/app.js?v=20261210b"></script>
+<script src="kepan-data/app.js?v=20261211g"></script>
 <script>
 /* 選書下拉：切換即帶 ?book= 重新載入 */
 (function () {
