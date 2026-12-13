@@ -42,8 +42,10 @@ export function defaultFontOf(tag: string): string | null {
  *  拉丁字母與數字用 Times New Roman（厚觀法師 2026-11-14 16:32：先前梵文缺字回退到
  *  Cambria，字距不均可見斷裂）；TNR 不含漢字，漢字與中文標點照舊回退到 JhengHei。 */
 const BODY_STACK = "'Accelon Box', 'Accelon Siddham Uni', 'Accelon Siddham Extra', 'Accelon Ranjana', 'Times New Roman', 'Microsoft JhengHei', 'Segoe UI', system-ui, sans-serif";
-/** 「楷體」不是一個每個系統都有的家族名：Windows 用標楷體／楷體，其他系統再退回本文 */
-const KAI_STACK = "'DFKai-SB', 'KaiTi', '楷體'";
+/** 「楷體」不是一個每個系統都有的家族名：Windows 用標楷體／楷體，其他系統再退回本文。
+ *  最前面放 Times New Roman（裕文 2026-12-13 UID 570）：讓「本文設成楷體」時的拉丁／數字
+ *  與模板 `--kai`、2026-11-14 慣例一致走 TNR，漢字才落到標楷體。兩條「楷體」定義不再分岔。 */
+const KAI_STACK = "'Times New Roman', 'DFKai-SB', 'KaiTi', '楷體'";
 
 /**
  * font-family 的 CSS 值（單引號：呼叫端可能把它放進 HTML 的 style="…"）。

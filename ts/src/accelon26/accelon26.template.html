@@ -1641,7 +1641,11 @@
      off 模式只留漢詞。若想自訂顏色，可自行加 .term-sk／.term-pi／.term-tb 規則。 */
   .lineText .term { border-bottom: 1px dotted currentColor; }
   .lineText .term.has-tip { cursor: help; }
-  .lineText .termGloss { font-size: .92em; margin-left: .1em; }
+  .lineText .termGloss { font-size: .92em; margin-left: .1em;
+    /* 梵巴羅馬字統一 Times New Roman（裕文 2026-12-13 UID 570）：術語外語以前跟著本文／科判
+       的字型（本文設楷體→拉丁走標楷體、科判→新細明體），不是 Times New Roman，跟引文（--kai）
+       不一致。這裡強制 TNR 優先，與引文、2026-11-14「梵文、英文、數字一律 Times New Roman」對齊。 */
+    font-family: var(--kai); }
   .docHr { border: 0; border-top: 1px solid var(--line); margin: 12px 0 10px; }
   #noteTip {
     position: fixed; z-index: 94; max-width: min(480px, 82vw); max-height: 45vh; overflow: auto;
