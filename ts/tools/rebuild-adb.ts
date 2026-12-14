@@ -397,6 +397,17 @@ if (!parts.has('resources')) {
   }
 }
 
+// 選用：注入 glossary 詞彙表容器（作者 2026-12-14「進一步強化 tx」）。
+// 不給 --glossary 時整段是 no-op，對既有 rebuild 行為零影響。
+// 容器格式同 ys/pack.ts：feature 0、單一未壓縮 block＝整份 JSON Lines。
+const glossaryFile = args.includes('--glossary') ? args[args.indexOf('--glossary') + 1] : '';
+if (glossaryFile) {
+  const gbytes = readFileSync(glossaryFile);
+  parts.set('glossary', buildContainer({ feature: 0, blocks: [gbytes] }));
+  if (!outer.names.includes('glossary')) outer.names.push('glossary');
+  console.error(`glossary 容器注入（${(gbytes.length / 1024).toFixed(0)} KiB）`);
+}
+
 const outerBlocks: Buffer[] = [];
 const outerNames: string[] = [];
 for (const name of outer.names) {
