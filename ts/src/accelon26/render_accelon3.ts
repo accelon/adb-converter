@@ -107,7 +107,7 @@ export const NON_TREE_TIERS = new Set(['表科']);
  * 這份名單的**順序也有意義**：同一個樹深度擠了兩個以上標籤時，照這個先後決定誰比較外層
  * （`kepanBarLadder`，厚觀法師 2026-12-04 465 三）。
  */
-export const KEPAN_BAR_ORDER = ['項', '目', '小目', '細目', '小細目', '微目', '末目', '小節', '小項', '子項', '孫項', '曾項', '玄項'];
+export const KEPAN_BAR_ORDER = ['項', '目', '小目', '細目', '小細目', '微目', '末目', '小節', '小項', '子項', '孫項', '曾項', '玄項', '來項'];
 export const KEPAN_BAR_TIERS = new Set(KEPAN_BAR_ORDER);
 
 /**
@@ -131,8 +131,15 @@ export const KEPAN_BAR_TIERS = new Set(KEPAN_BAR_ORDER);
  * 做法：`末目` 一樣進 LATE_CHROMA（走樹不配號、不擠別人），`tagChromaIndex` 只對
  * 「LATE_CHROMA 固定配到 ≥8」的標籤（即 末目）跳過夾模、直接用 8 → CSS 新增的
  * `--tag-text-8`。其他標籤一個顏色都不動。
+ *
+ * 2026-12-17（厚觀法師 589，作者裁「全流程做」）：《十住毘婆沙論》的字母型科判有**四**層
+ * （A、／（A）／a、／（a）），但家族鏈到玄項（（a））就斷了——原本「字母、」（A、）與
+ * 「（字母）」（（A））都掛在同一个 孫項、畫面上塌成一層。資料端級聯重標（A、留 孫項、
+ * （A）升 曾項、a、下 玄項、（a）下 **來項**），故來項必須成為可上色層。比照末目：進
+ * LATE_CHROMA 固定配 **第 10 色** 9＝`--tag-text-9`，走樹不配號、不擠既有標籤，`tagChromaIndex`
+ * 跳過 `%8` 夾模直接用 9。孫項／曾項／玄項 的顏色一個都不動。
  */
-const LATE_CHROMA: Record<string, number> = { 小細目: 7, 微目: 2, 末目: 8 };
+const LATE_CHROMA: Record<string, number> = { 小細目: 7, 微目: 2, 末目: 8, 來項: 9 };
 
 /**
  * 這一庫「最淺的反白科判」在第幾層（厚觀法師 2026-12-02 450 二：科判要看得出差層）。
