@@ -71,6 +71,7 @@
     --tag-5: hsl(275 55% 32%);
     --tag-6: hsl(330 55% 32%);
     --tag-7: hsl(25 55% 32%);
+    --tag-8: hsl(190 55% 32%);
     --tag-text-0: hsl(0 55% 66%);
     --tag-text-1: hsl(55 75% 68%);
     --tag-text-2: hsl(110 50% 66%);
@@ -79,6 +80,7 @@
     --tag-text-5: hsl(275 60% 76%);
     --tag-text-6: hsl(330 60% 74%);
     --tag-text-7: hsl(25 80% 68%);
+    --tag-text-8: hsl(190 65% 68%);
     /* 偈頌（厚觀法師 2026-11-30 425／426 → 2026-12-02 450 五定案）：法師在小騰給的
        「青綠／藍」兩版裡選了**藍**，就是這支淺藍底＋深藍字（作者 2026-12-02 裁示
        「就按照法師的意見改」）。四個主題同一支色，法師換主題也不會找不到；
@@ -111,10 +113,10 @@
     color-scheme: light;
     --tag-0: hsl(0 55% 42%); --tag-1: hsl(48 70% 34%); --tag-2: hsl(110 50% 34%);
     --tag-3: hsl(165 55% 30%); --tag-4: hsl(220 60% 46%); --tag-5: hsl(275 50% 44%);
-    --tag-6: hsl(330 55% 44%); --tag-7: hsl(25 70% 40%);
+    --tag-6: hsl(330 55% 44%); --tag-7: hsl(25 70% 40%); --tag-8: hsl(190 55% 42%);
     --tag-text-0: hsl(0 60% 40%); --tag-text-1: hsl(48 75% 30%); --tag-text-2: hsl(110 50% 30%);
     --tag-text-3: hsl(165 60% 26%); --tag-text-4: hsl(220 65% 40%); --tag-text-5: hsl(275 55% 38%);
-    --tag-text-6: hsl(330 60% 38%); --tag-text-7: hsl(25 75% 34%);
+    --tag-text-6: hsl(330 60% 38%); --tag-text-7: hsl(25 75% 34%); --tag-text-8: hsl(190 65% 32%);
     /* 偈頌：法師 2026-12-02 450 五選定的那支藍，四個主題同一支（見 :root 那條註解） */
     --verse-bg: #82a8ea; --verse-fg: #14233f;
   }
@@ -139,10 +141,10 @@
     color-scheme: light;
     --tag-0: hsl(0 45% 38%); --tag-1: hsl(48 60% 30%); --tag-2: hsl(110 40% 30%);
     --tag-3: hsl(165 45% 27%); --tag-4: hsl(220 45% 40%); --tag-5: hsl(275 40% 38%);
-    --tag-6: hsl(330 45% 38%); --tag-7: hsl(25 55% 34%);
+    --tag-6: hsl(330 45% 38%); --tag-7: hsl(25 55% 34%); --tag-8: hsl(190 45% 34%);
     --tag-text-0: hsl(0 50% 34%); --tag-text-1: hsl(48 65% 26%); --tag-text-2: hsl(110 40% 26%);
     --tag-text-3: hsl(165 50% 23%); --tag-text-4: hsl(220 50% 34%); --tag-text-5: hsl(275 45% 32%);
-    --tag-text-6: hsl(330 50% 32%); --tag-text-7: hsl(25 60% 28%);
+    --tag-text-6: hsl(330 50% 32%); --tag-text-7: hsl(25 60% 28%); --tag-text-8: hsl(190 50% 28%);
     --verse-bg: #82a8ea; --verse-fg: #14233f;
   }
   /* 秋黃（作者 2026-10-22）：黃棕紙色；和春綠一樣是淺色主題 */
@@ -167,10 +169,10 @@
     color-scheme: light;
     --tag-0: hsl(20 60% 38%); --tag-1: hsl(45 70% 32%); --tag-2: hsl(75 45% 32%);
     --tag-3: hsl(150 35% 30%); --tag-4: hsl(205 45% 38%); --tag-5: hsl(280 35% 40%);
-    --tag-6: hsl(330 45% 38%); --tag-7: hsl(0 50% 38%);
+    --tag-6: hsl(330 45% 38%); --tag-7: hsl(0 50% 38%); --tag-8: hsl(190 45% 36%);
     --tag-text-0: hsl(20 65% 32%); --tag-text-1: hsl(45 75% 27%); --tag-text-2: hsl(75 50% 27%);
     --tag-text-3: hsl(150 40% 25%); --tag-text-4: hsl(205 50% 32%); --tag-text-5: hsl(280 40% 33%);
-    --tag-text-6: hsl(330 50% 32%); --tag-text-7: hsl(0 55% 32%);
+    --tag-text-6: hsl(330 50% 32%); --tag-text-7: hsl(0 55% 32%); --tag-text-8: hsl(190 50% 30%);
     --verse-bg: #82a8ea; --verse-fg: #14233f;
   }
   /* 梵字字型（作者 2026-10-31）：建置時把 CBETA Siddam／Ranjana 的 WOFF2
@@ -1178,14 +1180,22 @@
   /* 科判（厚觀法師 2026-11-12）：「（三）經論中所說的『慈心功德』」這一層應該用
      新細明體，並反顏色。紙本上科判是 11pt 新細明體加框，本文才是楷體；電子版先前
      科判跟本文一樣是黑體，顏色也只是標籤色，法師一眼看出不同。
-     做法：科判階層（項／目／小目／細目＋小節／小項／子項／孫項，不含章、小章、節——
+     做法：科判階層（項／目／小目／細目／小細目／微目＋小節／小項／子項／孫項，不含章、小章、節——
      那三個是書的大標題，走大字標題不走反白條）改用明體，
      並把「字色」與「底色」對調（底色＝該層的標籤色，字色＝頁面底色），也就是反白。
-     深色主題下是一條淺色底、深色字的科判條；淺色主題下自動變成深底白字。 */
+     深色主題下是一條淺色底、深色字的科判條；淺色主題下自動變成深底白字。
+     2026-12-07（厚觀法師 499 一、二＋501，作者裁「甲案」）：《中觀今論講義》的分項（1）（2）
+     下面還有字母項 A、B、C、，字母項下面还有（A）（B）——比細目更深兩層，名單補上
+     「小細目」（A、B、C、）與「微目」（（A）（B））兩級，反白與注號兩組選取器一起加。
+     2026-12-17（厚觀法師 584 三，作者裁「做完再發版」）：微目下面再補最深一層
+     「末目」（a、b、c、），吃第 9 色 --tag-text-8（四主題同補）。 */
   .lineText .h[data-tag="項"],
   .lineText .h[data-tag="目"],
   .lineText .h[data-tag="小目"],
   .lineText .h[data-tag="細目"],
+  .lineText .h[data-tag="小細目"],
+  .lineText .h[data-tag="微目"],
+  .lineText .h[data-tag="末目"],
   .lineText .h[data-tag="小節"],
   .lineText .h[data-tag="小項"],
   .lineText .h[data-tag="子項"],
@@ -1214,12 +1224,16 @@
   }
   /* 反白科判條上的可點注號（厚觀法師 2026-11-18 p.891 注 127~130「淡顏色色差太相近」）：
      預設 `.lineText .noteRef` 用 --note-mark（深棕／琥珀），落在該層標籤底色上反差不足。
-     改成與科判字同色（--bg）、加粗、加下劃線——比照表頭 `th .noteRef` 的力度，
-     讓反白條上的注號既看得清、又一眼知道可點。hover 保持同色只補底線。 */
+     改成與科判字同色（--bg）、加粗——比照表頭 `th .noteRef` 的力度，讓反白條上的注號看得清。
+     2026-12-11（厚觀法師 UID 559「不加底線，只將文字反顏色」＋作者裁可）：科判反白條上的注號
+     **不再加下劃線**，只留反色與加粗；可點性由同色＋粗體呈現，hover 亦不再補底線。 */
   .lineText .h[data-tag="項"] .noteRef,
   .lineText .h[data-tag="目"] .noteRef,
   .lineText .h[data-tag="小目"] .noteRef,
   .lineText .h[data-tag="細目"] .noteRef,
+  .lineText .h[data-tag="小細目"] .noteRef,
+  .lineText .h[data-tag="微目"] .noteRef,
+  .lineText .h[data-tag="末目"] .noteRef,
   .lineText .h[data-tag="小節"] .noteRef,
   .lineText .h[data-tag="小項"] .noteRef,
   .lineText .h[data-tag="子項"] .noteRef,
@@ -1230,12 +1244,15 @@
        的注號就包在科判裡，比照上條一起提反差。 */
     color: var(--bg);
     font-weight: 700;
-    text-decoration: underline;
+    text-decoration: none;
   }
   .lineText .h[data-tag="項"] .noteRef:hover,
   .lineText .h[data-tag="目"] .noteRef:hover,
   .lineText .h[data-tag="小目"] .noteRef:hover,
   .lineText .h[data-tag="細目"] .noteRef:hover,
+  .lineText .h[data-tag="小細目"] .noteRef:hover,
+  .lineText .h[data-tag="微目"] .noteRef:hover,
+  .lineText .h[data-tag="末目"] .noteRef:hover,
   .lineText .h[data-tag="小節"] .noteRef:hover,
   .lineText .h[data-tag="小項"] .noteRef:hover,
   .lineText .h[data-tag="子項"] .noteRef:hover,
@@ -1243,7 +1260,22 @@
   .lineText .h[data-tag="曾項"] .noteRef:hover,
   .lineText .h[data-tag="玄項"] .noteRef:hover {
     color: var(--bg);
-    text-decoration: underline;
+    text-decoration: none;
+  }
+  /* 科判「只有字色、不鋪底色」逐列開關（作者 2026-12-08 裁甲案，厚觀法師 520：
+     《成佛之道講義》全書科判改字色比較多色整體感）。資料端在該列標 plain="1" →
+     渲染器輸出 data-plain="1"，這兩組 override 放在反白條與反白注號**之後**
+     （同 specificity、靠順序蓋過）：底色拿掉、字色回到該層標籤色；注號回到
+     一般注號的琥珀色（不要反白條上的頁面底色）。縮排與字級不變。 */
+  .lineText .h[data-plain="1"] {
+    background: none;
+    color: var(--tagtext, var(--accent));
+  }
+  .lineText .h[data-plain="1"] .noteRef,
+  .lineText .h[data-plain="1"] .noteRef:hover {
+    color: var(--note-mark, var(--gold));
+    font-weight: 600;
+    text-decoration: none;
   }
   /* 原書頁 <頁>：頁碼一律靠右（厚觀法師 2026-11-10「錯誤02」）。
      2026-10-31 原本是 inline，理由是「block 會把後文擠到下一行」；但 inline 的結果是
@@ -1559,6 +1591,18 @@
      `.h[data-tag="經"]` 那條留著：萬一將來 `<經>` 進了目錄樹 `t=` 清單仍適用。 */
   .lineText .fmt-bold { font-weight: 700; }
   .lineText .fmt-kai { font-family: var(--kai); }
+  /* `<明>`（厚觀法師 2026-12-04 470【七】）：法師自己的說明被 Word 跟著引文排成楷體，
+     紙本其實是 11pt 新細明體。拉丁與數字照 2026-11-14 那條慣例先用 Times New Roman，
+     漢字才落到明體堆疊（跟腳注 `.noteBody` 同一組）。 */
+  .lineText .fmt-ming { font-family: "Times New Roman", var(--ming); }
+  /* `<框>`（作者 2026-12-08 裁「可以做框線」，厚觀法師 519 一）：紙本加框的科判在畫面上
+     畫框線——細線沿字色（currentColor：在科判條／表科內就跟它那層同色）、圓角、緊貼文字，
+     **只畫框、不上底色**（法師 519 三「文字反顏色但不加底色」）。
+     `box-decoration-break: clone` 讓跨行的框每行都補齊左右邊，與偈頌／科判條同一做法。 */
+  .lineText .fmt-box {
+    border: 1px solid currentColor; border-radius: 3px; padding: 0 .18em; margin: 0 1px;
+    -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  }
   .lineText .fmt-sup { vertical-align: super; font-size: .75em; line-height: 0; }
   /* 偈頌（厚觀法師 2026-11-30 425 一／二、426 三；作者裁示：全域所有書）：
      資料端把【…】包成 `<偈頌>`，畫面上**一律固定深藍、整條反白**，不再跟著科判的

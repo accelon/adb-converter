@@ -62,10 +62,19 @@ export const FMT_TAGS: Record<string, string> = {
   // 作者 2026-11-30：`<楷>` 是**非經文**的楷書標記——只要字型是標楷體、但內容不是引
   // 經文，就不該借用 `<經>`（`<經>` 一進目錄樹／詞典路徑就帶上「經文」的語意）。
   楷: 'fmt-kai', _楷: 'fmt-kai',
+  // 厚觀法師 2026-12-04（470【七】）：他自己那段說明（★ 開頭）被 Word 跟著引文一起排成
+  // 楷體，紙本其實是新細明體。`<明>` ＝**只換字型、不帶「經文」語意**的行內標記，
+  // 跟 `<楷>` 對稱（`<楷>` 是楷書非經文）。經文引用（`<經>`）完全不受影響。
+  明: 'fmt-ming', _明: 'fmt-ming',
   // 厚觀法師 2026-11-30（425 一／二、426 三）：有【】的**偈頌**用專用標籤包住，畫面上
   // 一律固定深藍、整條反白，不再跟著科判的層級色變來變去（作者裁示：全域所有書）。
   // 判準從「渲染時嗅探【」改成「資料端標標籤」，純經文引用（`<經>`）完全不受影響。
   偈頌: 'fmt-verse', _偈頌: 'fmt-verse',
+  // 作者 2026-12-08（厚觀法師 519 一、「加個框有那麼困難嗎？」→ 作者裁「可以做框線」）：
+  // `<框>` ＝紙本「加框的科判」在畫面上的框線——細線沿字色（currentColor）、圓角、
+  // 緊貼文字；跨行照 `<粗>` 同一套 fmtStack 收尾重開。只畫框、不上底色
+  // （法師 519 三：「文字反顏色但不加底色」）。深淺仍由外層 表科／科判條的 ind 管。
+  框: 'fmt-box', _框: 'fmt-box',
   上標: 'fmt-sup',
   // 作者 2026-11-25：科判對照表兩欄經文文字差異，標準 diff 三色——
   // 除=少(remove)紅、加=多(add)綠、異=替換(replace)黃。
@@ -90,9 +99,40 @@ export const NON_TREE_TIERS = new Set(['表科']);
  * `.lineText .h[data-tag=…]` 那組選取器同一份名單）。章／小章／節是書的大標題，走大字、
  * 不在這一組，所以也不參與層級縮排的基準。
  */
-export const KEPAN_BAR_TIERS = new Set(
-  ['項', '目', '小目', '細目', '小節', '小項', '子項', '孫項', '曾項', '玄項'],
-);
+/**
+ * 會畫成「反白科判條」的層級（厚觀法師 2026-11-12／11-30／12-01 定案，與 template 裡
+ * `.lineText .h[data-tag=…]` 那組選取器同一份名單）。章／小章／節是書的大標題，走大字、
+ * 不在這一組，所以也不參與層級縮排的基準。
+ *
+ * 這份名單的**順序也有意義**：同一個樹深度擠了兩個以上標籤時，照這個先後決定誰比較外層
+ * （`kepanBarLadder`，厚觀法師 2026-12-04 465 三）。
+ */
+export const KEPAN_BAR_ORDER = ['項', '目', '小目', '細目', '小細目', '微目', '末目', '小節', '小項', '子項', '孫項', '曾項', '玄項'];
+export const KEPAN_BAR_TIERS = new Set(KEPAN_BAR_ORDER);
+
+/**
+ * 新增級別不佔「標籤首見順序」的色號（作者 2026-12-07 裁「甲案」）。
+ *
+ * 色號（`tagChromaIndex` 用的 `tagChroma`）本來是**走樹時第一次看到該標籤的先後**，
+ * 所以只要在中間插入新標籤，後面所有標籤的色號都會被往後推——實測過：把 `小細目`／`微目`
+ * 放進清單後，《十住毘婆沙論講義》與《成佛之道講義》的 `<子項>` 從 hsl(25) 變成 hsl(55)，
+ * 跟 `<小節>` 撞色（法師 501 要的正是「科判顏色也應該不同」）。
+ * 做法：這幾個標籤走樹時先跳過、不配號，改由下面這張表**固定配號**——
+ * **既有標籤的顏色一個都不動**。
+ *
+ * 7＝hsl(25)、2＝hsl(110)（`--tag-text-*` 見 template）：《中觀今論講義》在用的色號是
+ * 1（小節）／3（項）／4（目）／5（小目）／6（細目），7 與 2 在這一本書裡沒人用，
+ * 所以 A、B、C、（小細目）與（A）（B）（微目）既彼此不同色，也不會跟同頁的 小節 撞色。
+ *
+ * 2026-12-17（厚觀法師 584 三，作者裁「做完再發版」）：微目下面再加一層「末目」
+ * （a、b、c、），配**第 9 色** 8＝hsl(190)。色號本來被 `tagChromaIndex` 的 `%8` 夾在 0–7，
+ * 而 fuyan 一庫多書、tagChroma 是整庫一張表，先到的書（yl5／yl12 的 孫項／曾項／玄項）
+ * 早已佔到 8 以上的號、照 `%8` 繞回 0–7 在畫——全域放寬 `%8` 會把那些標籤整批換色。
+ * 做法：`末目` 一樣進 LATE_CHROMA（走樹不配號、不擠別人），`tagChromaIndex` 只對
+ * 「LATE_CHROMA 固定配到 ≥8」的標籤（即 末目）跳過夾模、直接用 8 → CSS 新增的
+ * `--tag-text-8`。其他標籤一個顏色都不動。
+ */
+const LATE_CHROMA: Record<string, number> = { 小細目: 7, 微目: 2, 末目: 8 };
 
 /**
  * 這一庫「最淺的反白科判」在第幾層（厚觀法師 2026-12-02 450 二：科判要看得出差層）。
@@ -108,6 +148,52 @@ export function kepanBarBase(ctx: RenderContext): number {
   const v = Number.isFinite(base) ? base : 0;
   barBaseCache.set(ctx, v);
   return v;
+}
+
+/**
+ * 反白科判條的「第幾層」階梯（厚觀法師 2026-12-04 465 三：「1 這一階層應該比（一）階層
+ * 更縮排才對啊，為何 1 比（一）還超前？請全面檢查」）。
+ *
+ * 原本的階梯是「標籤在樹裡的深度 − 最淺科判的深度」。問題是**一個標籤在全庫只有一個深度**
+ * （`computeTierContext` 取它最淺那次出現），所以只要書裡有任一處把 `<子項>` 直接排在
+ * `<小節>` 底下（《成佛之道》12p87「A、」下面是「1、」就是這種），`子項` 的深度就被拉平到
+ * 跟 `小項` 一樣 —— 畫面上（一）和 1、 排同一深（實測兩者的 padding-left 都是 19.8px），
+ * 而「1、」兩個字比「（一）」窄，文字起點反而更左，法師看到的就變成「1 比（一）超前」。
+ *
+ * 2026-12-07（厚觀法師 499 一＋501，作者裁「甲案」）改成**照鏈上的位置一階一階排**：
+ * 沿 `KEPAN_CHAINS` 走，這一庫有用到的級別依次拿 0、1、2…，沒用到的不佔格。
+ * 為什麼不再取樹深度：樹深度是**全庫**一個標籤一個值，只要任何一本書在某兩個相鄰級別之間
+ * 多插了一層（《空之探究》／《中觀今論講義》的 `目`→`小目` 實測差 2 格＝32.4px，而
+ * `小目`→`細目` 只有 1 格＝16.2px），法師就看到「（二）這一層與 1 這一層之間大很多」
+ * （499 一：「可稍微縮減」）。鏈的次序就是法師原書「一、→（一）→1、→（1）→A、→（A）」
+ * 的次序，照它排才是一層一層往內。
+ * 《成佛之道》那一族（小節→小項→子項→孫項→曾項→玄項）實測本來就一階一階（3.2／16.2／
+ * 32.4／48.6／64.8／99px），改完數值一字不差；只有 `小目`／`細目` 各自往內收一格。
+ * 帶 `lv=` 的行（法華系 19 層）照舊以 lv 為準，不受影響。
+ * **只動 padding-left，字級與顏色一律不變**——法師要的是階層看得出來，不是新配色。
+ */
+const KEPAN_CHAINS: string[][] = [
+  ['小節', '小項', '子項', '孫項', '曾項', '玄項', '來項', '晜項', '仍孫', '雲孫', '耳孫'],
+  ['項', '目', '小目', '細目', '小細目', '微目', '末目'],
+];
+const ladderCache = new WeakMap<RenderContext, Map<string, number>>();
+export function kepanBarLadder(ctx: RenderContext): Map<string, number> {
+  const hit = ladderCache.get(ctx);
+  if (hit) return hit;
+  const base = kepanBarBase(ctx);
+  const map = new Map<string, number>();
+  for (const [tag, d] of ctx.depthOf) {
+    if (KEPAN_BAR_TIERS.has(tag) && Number.isFinite(d)) map.set(tag, Math.max(0, d - base));
+  }
+  for (const chain of KEPAN_CHAINS) {
+    let pos = -1;
+    for (const tag of chain) {
+      if (!map.has(tag)) continue;      // 這一庫沒用到的級別不佔格
+      map.set(tag, ++pos);              // 照鏈上的先後一階一階，不跳格、也不倒退
+    }
+  }
+  ladderCache.set(ctx, map);
+  return map;
 }
 
 /** 找下一個 tag 的 `>`，但跳過屬性引號內的 `>`（`<彈 t="…<x>…">` 才不會被切斷）。 */
@@ -397,13 +483,18 @@ export function computeTierContext(
       if (seen++ >= limit) return;
       if (!depthOf.has(n.tag) || depthOf.get(n.tag)! > depth) depthOf.set(n.tag, depth);
       // 色號依「標籤第一次出現的順序」：章、節 即使同深度也會拿到不同顏色（作者 2026-10-18）
-      if (!tagChroma.has(n.tag)) tagChroma.set(n.tag, tagChroma.size);
+      // 新增的級別（LATE_CHROMA）不在此時配號，免得把後面標籤的顏色一起推走（見上面的說明）。
+      if (!tagChroma.has(n.tag) && !(n.tag in LATE_CHROMA)) tagChroma.set(n.tag, tagChroma.size);
       levels = Math.max(levels, depth + 1);
       if (n.children.length) walk(n.children, depth + 1);
       if (seen >= limit) return;
     }
   };
   walk(roots, 0);
+  // 新級別照上面那張表固定配號（不佔首見順序，既有標籤的颜色一個都不變）。
+  for (const tag of Object.keys(LATE_CHROMA)) {
+    if (depthOf.has(tag)) tagChroma.set(tag, LATE_CHROMA[tag]!);
+  }
   if (declaredTiers) {
     for (let i = 0; i < declaredTiers.length; i++) {
       const tag = declaredTiers[i];
@@ -467,6 +558,11 @@ export function tagChromaIndex(tag: string, depth: number, ctx: RenderContext = 
   if (semantic != null) return semantic;
   const tagDepth = ctx.depthOf?.get(tag);
   const tc = ctx.tagChroma?.get(tag);
+  // 2026-12-17（厚觀法師 584 三，作者裁「做完再發版」）：LATE_CHROMA 固定配到 **8 以上**的
+  // 標籤（末目）是「第 9 色」，不走下面的 `%8` 夾模——直接用配好的號，吃 CSS 的
+  // `--tag-text-8`。只對這種標籤生效（目前只有 末目），fuyan 裡既有 tc≥8 的標籤
+  // （yl5／yl12 的 孫項／曾項／玄項…）照舊 `%8` 繞回，顏色一個都不動。
+  if (tc != null && tagDepth === depth && (LATE_CHROMA[tag] ?? -1) >= 8) return tc;
   const n = tc != null && tagDepth === depth ? tc : depth;
   return ((n % 8) + 8) % 8;
 }
@@ -653,7 +749,7 @@ export interface RenderBlock {
  */
 export class Accelon3Renderer {
   /** 目前還開著的標題（跨行） */
-  private stack: { tag: string; depth: number; color?: string }[] = [];
+  private stack: { tag: string; depth: number; color?: string; plain?: boolean }[] = [];
   /** 被隱藏標籤（樹／隱）包住的次數 */
   private hidden = 0;
   /** 目前還開著的連結錨點（`_名`／`聯`）；收尾時依這個 stack 關 </a> */
@@ -831,7 +927,7 @@ export class Accelon3Renderer {
     return out + esc(this.conv(decoded.slice(i)));
   }
 
-  private openSpan(tag: string, depth: number, colorOverride?: string, lvl?: number): string {
+  private openSpan(tag: string, depth: number, colorOverride?: string, lvl?: number, indStep?: number, plain?: boolean): string {
     // 本文（不在標題堆疊裡）永遠 1em；「往上一層」＋2px，最多 180%（作者 2026-10-18）。
     // 有 depthSteps（renderPageBlocks 依本頁算的相對層級）就用它 —— 這才是使用者看到的
     // 「和本文平緩過渡」；沒有就退回舊的絕對深度算法（直接 new 這支類別的場合）。
@@ -841,16 +937,27 @@ export class Accelon3Renderer {
     const n = steps ?? up;
     // 作者 2026-10-22：標籤樣式（設置 → 標籤樣式）優先；沒有自訂就維持原本的 auto。
     const custom = tagStyleOf(tag);
-    let size = !this.opts.headScale ? '' : n > 0 ? `font-size:min(calc(1em + ${n * LEVEL_STEP_PX}px), ${LEVEL_MAX_SCALE}em);` : 'font-size:1em;';
+    // 厚觀法師 2026-12-07 504：「科判有反顏色就容易與內文分辨，因此科判跟內文一樣大即可。」
+    // ⇒ 科判條（KEPAN_BAR_TIERS）與科判對照表（表科）的字級一律 1em（與內文同大），靠反色＋縮排分辨深淺；
+    //   章／小章／節這些書的大標題不在 KEPAN_BAR_TIERS，仍照原本的字級階梯放大，不受影響。
+    const isKepan = KEPAN_BAR_TIERS.has(tag) || tag === '表科';
+    let size = !this.opts.headScale ? ''
+      : isKepan ? 'font-size:1em;'
+      : (n > 0 ? `font-size:min(calc(1em + ${n * LEVEL_STEP_PX}px), ${LEVEL_MAX_SCALE}em);` : 'font-size:1em;');
     if (this.opts.headScale && custom?.size != null) size = `font-size:${custom.size}%;`;
     const color = custom?.color || colorOverride || `var(--tag-text-${tagChromaIndex(tag, depth, this.ctx)})`;
     // `lv` 的兩件事：左縮進（每層 0.9em，最多 12em，19 層也不會把版面擠爆）與色號。
     const lvColor = lvl ? (custom?.color || `var(--tag-text-${(lvl - 1) % 8})`) : color;
-    // 層級縮排的「第幾層」：有 `lv` 照 lv（法華系 19 層，作者 2026-11-15 方案丙）；沒有 `lv`
-    // 而這一庫宣告了 `kepanindent`，就照「反白科判條的相對層級」算（厚觀法師 2026-12-02 450 二）。
-    // 兩者都只動 padding-left，**字級與顏色一律不變**——法師這輪要的是階層看得出來，不是新配色。
-    const step = lvl ? (lvl > 1 ? lvl - 1 : 0)
-      : (this.opts.kepanIndent && KEPAN_BAR_TIERS.has(tag) ? Math.max(0, depth - kepanBarBase(this.ctx)) : 0);
+    // 層級縮排的「第幾層」：有 `ind=` 照 ind（12p87「A、」例外，厚觀法師 2026-12-04 468：
+    // 「請將A往前移，1、2往後縮排」——紙本 C04 A、=2 字、1、=3 字，逐列覆寫用）；有 `lv` 照 lv
+    // （法華系 19 層，作者 2026-11-15 方案丙）；沒有 `lv` 也沒有 `ind`，而這一庫宣告了
+    // `kepanindent`，就照科判條的階梯（`kepanBarLadder`：樹深度由淺到深，同深度
+    // 再照名單先後拆層；厚觀法師 2026-12-02 450 二 ＋ 2026-12-04 465 三）。
+    // 三者都只動 padding-left，**字級與顏色一律不變**——法師這輪要的是階層看得出來，不是新配色。
+    const step = indStep !== undefined ? indStep
+      : lvl ? (lvl > 1 ? lvl - 1 : 0)
+      : (this.opts.kepanIndent && KEPAN_BAR_TIERS.has(tag)
+        ? (kepanBarLadder(this.ctx).get(tag) ?? Math.max(0, depth - kepanBarBase(this.ctx))) : 0);
     const indent = step > 0 ? `padding-left:${Math.min(12, step * 0.9).toFixed(1)}em;` : '';
     const lvAttr = lvl ? ` data-lv="${lvl}"` : '';
     // 作者 2026-11-15（方案丙）：科判層號 `lv="1..19"`。
@@ -863,7 +970,7 @@ export class Accelon3Renderer {
     const font = (fontName || custom?.font2)
       ? `font-family:${fontFamilyOf({ font: fontName, font2: custom?.font2 })};`
       : '';
-    return `<span class="h" data-tag="${esc(tag)}" data-up="${up}" data-depth="${depth}"${lvAttr} style="${size}${font}${indent}--tagtext:${lvColor}">`;
+    return `<span class="h" data-tag="${esc(tag)}" data-up="${up}" data-depth="${depth}"${lvAttr}${plain ? ' data-plain="1"' : ''} style="${size}${font}${indent}--tagtext:${lvColor}">`;
   }
 
   /** `<釋 n="X">` 的注文外框（notes.ts 靠 `data-note` 找它） */
@@ -909,7 +1016,7 @@ export class Accelon3Renderer {
     // 跨行的標題：這一行開頭先把還開著的補回來（行尾會全部收掉）；
     // 顏色沿用開啟那一行算好的（作者 2026-11-05：天干／地支標題依序換色，
     // 續行不能重新用層次色，否則同一個標題會前後不同色）。
-    for (const s of this.stack) html += this.openSpan(s.tag, s.depth, s.color);
+    for (const s of this.stack) html += this.openSpan(s.tag, s.depth, s.color, undefined, undefined, s.plain);
     // 跨行的 <釋>：同理，每行重新開（不自閉合、而且真的有 n= 的才開）
     for (const note of this.notes) if (!note.line && note.n) html += this.noteSpan(note.n);
     // 跨行的 <引>：這一行開頭先把楷體外框補回來（行尾會收掉）
@@ -1138,7 +1245,11 @@ export class Accelon3Renderer {
       if (name === '縮' || name === '_縮') {
         if (!closing) {
           if (this.sawText) html += '<br class="para">';
-          html += '<span class="paraIndent">　　</span>';
+          // `n="3"`＝空三格（12p87 例外，厚觀法師 2026-12-04 468：A、 底下的 1、2 往後縮排，
+          // 紙本 C04 是 1、=3 字、（1）=4 字）；沒有 n 照原本空兩格。
+          const nRaw = attrValue(attrs, 'n');
+          const n = nRaw && /^\d{1,2}$/.test(nRaw.trim()) ? Math.min(12, Number(nRaw.trim())) : 2;
+          html += `<span class="paraIndent">${'　'.repeat(n)}</span>`;
         }
         continue;
       }
@@ -1324,6 +1435,20 @@ export class Accelon3Renderer {
         // 沒有 t= 定義：標籤本身丟掉，文字照留
         continue;
       }
+      // 2026-12-08 修（作者報 UID 520 副作用）：《成佛之道講義》的科判是「空開標籤
+      // 獨占一行」（`<小節>` 自己一行、正文在下一行、全書沒有閉合標籤，1,427 條）——
+      // 這是**層級宣告**，不是標題開始。原本照跨行標題處理：之後的正文行全部被
+      // span.h 包住（反白條版＝整頁鋪色條、plain 版＝整頁文字被塗上該層顏色；
+      // kepanindent 縮排逐層疊加成「內縮太多、90% 空白」——法師抱怨的「科判顏色
+      // 比本文搶眼、眼花撩亂」與「（1）佛寶內縮太多」都是這一個根源）。
+      // 判定：本行剝掉所有標籤後沒有任何文字 ⇒ 開標籤跳過：不開 span、不進標題
+      // 堆疊（閉合標籤照常 pop，避免堆疊洩漏）。目錄樹不受影響（search.ts 的
+      // 實例掃描獨立於渲染堆疊）。全庫影響面：空標籤行只存在於 yl12（1,427 條），
+      // 其他六本書零條，行為不變。
+      const lineHasText = text.replace(/<[^>]*>/g, '').trim() !== '';
+      if (!lineHasText && !closing) {
+        continue;
+      }
       this.sawHeading = true;
       if (closing) {
         // 收掉最近一個同名標題（找不到就不動）
@@ -1343,8 +1468,16 @@ export class Accelon3Renderer {
         // 科判層號（方案丙，作者 2026-11-15）：`<項 lv="12">` 的 lv 只給縮進與色號
         const lvRaw = attrValue(attrs, 'lv');
         const lvl = lvRaw && /^\d{1,2}$/.test(lvRaw.trim()) ? Math.min(30, Math.max(1, Number(lvRaw))) : undefined;
-        this.stack.push({ tag: name, depth, color });
-        html += this.openSpan(name, depth, color, lvl);
+        // 逐列縮排覆寫（12p87 例外，厚觀法師 2026-12-04 468）：`<曾項 ind="2">` 的 ind
+        // 只給縮進（不動色號），單位與階梯同（一格 0.9em）。
+        const indRaw = attrValue(attrs, 'ind');
+        const indStep = indRaw && /^\d{1,2}$/.test(indRaw.trim()) ? Math.min(12, Number(indRaw.trim())) : undefined;
+        // 科判「只有字色、不鋪底色」逐列開關（作者 2026-12-08 裁甲案，厚觀法師 520：
+        // 《成佛之道講義》全書科判改字色以比較多色）——資料端在科判行標 plain="1"，
+        // 畫面這一列不鋪底色條、字色照該層；目錄樹不受影響（標籤與 nav 都不變）。
+        const plainOn = attrValue(attrs, 'plain') === '1';
+        this.stack.push({ tag: name, depth, color, plain: plainOn });
+        html += this.openSpan(name, depth, color, lvl, indStep, plainOn);
       }
     }
 
@@ -1816,7 +1949,9 @@ export function renderPageBlocks(lines: string[], lineNumbers: number[], opts: R
         // 用的是 小章／小節／小項／孫項，全不在這份清單裡，於是頁首的科判被
         // `mergeIntoPrev()` 併進上一頁最後一行（6p165 的「（六）釋『具足此五法…』」
         // 就黏在「…等無有異。」後面）。層級一次補齊，以後新增層級不會再漏。
-        const headingNext = /^\s*<(?:品|章|小章|節|小節|項|小項|子項|孫項|曾項|玄項|來項|晜項|仍孫|雲孫|耳孫|目|小目|細目|釋)[\s>]/.test(lines[i])
+        // 2026-12-07（厚觀法師 499／501，作者裁「甲案」）：補上新的 小細目／微目
+        // （《中觀今論講義》的字母項 A、B、C、 與（A）（B）），頁首才不會又黏回前一行。
+        const headingNext = /^\s*<(?:品|章|小章|節|小節|項|小項|子項|孫項|曾項|玄項|來項|晜項|仍孫|雲孫|耳孫|目|小目|細目|小細目|微目|末目|釋)[\s>]/.test(lines[i])
           || /^\s*〔圖表/.test(lines[i])
           || /^\s*<圖[\s>]/.test(lines[i])
           // 2026-11-19（厚觀法師 325-⑤：《維摩經》p.1086「肇曰」黏在 p.1085 經文行尾）：

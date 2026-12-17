@@ -413,7 +413,7 @@ ${sectionHtml}
     <h2>未公開資料庫</h2>
     <p>這些庫還在測試，或授權有條件，不列在上面的清單。知道檔名的人可以在這裡輸入，顯示下載列。</p>
     <div class="hiddenFindRow">
-      <input type="search" id="hiddenFind" placeholder="輸入 adb 檔名，例如 fgdict.adb" autocomplete="off" spellcheck="false" aria-label="輸入 adb 檔名">
+      <input type="search" id="hiddenFind" placeholder="輸入 adb 檔名" autocomplete="off" spellcheck="false" aria-label="輸入 adb 檔名">
       <span class="hiddenHint" id="hiddenHint">至少 3 個字元，或輸入完整檔名</span>
     </div>
     <div id="hiddenResult"></div>

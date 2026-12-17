@@ -5,3 +5,4 @@
 fgdict.adb	fgdict.html
 fosizhi.adb
 authority.adb
+goryeo.adb

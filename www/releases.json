@@ -1,13 +1,48 @@
 {
   "app": "accelon26",
-  "updated": "2026-12-04T00:46:49Z",
+  "updated": "2026-12-17T00:57:55Z",
   "releases": [
+    {
+      "date": "2026-12-17",
+      "file": "releases/accelon26-2026-12-17.zip",
+      "buildTime": "2026-12-17T00:57:27Z",
+      "size": 9302353,
+      "sha256": "336a0845b6a27b51430f3a267a6c9ebf626d53e2676b0486c6cba1b856b1accf"
+    },
+    {
+      "date": "2026-12-13",
+      "file": "releases/accelon26-2026-12-13.zip",
+      "buildTime": "2026-12-13T12:52:03Z",
+      "size": 9302127,
+      "sha256": "2285651dfa102e5edc8e44b5f78ea90893a4e6bd563f987a05a6eab7fad44f69"
+    },
+    {
+      "date": "2026-12-12",
+      "file": "releases/accelon26-2026-12-12.zip",
+      "buildTime": "2026-12-12T02:10:00Z",
+      "size": 9302359,
+      "sha256": "527fa66e679adc4d71236f5b7fd0619e9561b5286765b2cc5ca865e4cffe782c"
+    },
+    {
+      "date": "2026-12-08",
+      "file": "releases/accelon26-2026-12-08.zip",
+      "buildTime": "2026-12-08T13:20:00Z",
+      "size": 9302079,
+      "sha256": "69b84dd980b7699d67920b2c6fbc49cea752c935a4ae54203c3151182b20e936"
+    },
+    {
+      "date": "2026-12-07",
+      "file": "releases/accelon26-2026-12-07.zip",
+      "buildTime": "2026-12-07T10:19:39Z",
+      "size": 9301984,
+      "sha256": "e9442767d21d5b34bd91c268c2d191b87cfa3d1f7573f9f60304dc4ec635daaf"
+    },
     {
       "date": "2026-12-04",
       "file": "releases/accelon26-2026-12-04.zip",
-      "buildTime": "2026-12-04T00:46:40Z",
-      "size": 9300313,
-      "sha256": "c8042b044633262cb29b53b5656d170e0f13f18533e8bc6dc8c7307fc2db622c"
+      "buildTime": "2026-12-04T12:35:00Z",
+      "size": 9301190,
+      "sha256": "4438a926ed73a289f65a6350fb2ef7d478383c1b76b36a23b88a21d991f41d6f"
     },
     {
       "date": "2026-12-03",

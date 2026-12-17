@@ -167,11 +167,14 @@ function normalizeLines(s: string): string {
  * 所以這裡直接改成**內聯樣式**，並把 class／id 全部拿掉。
  */
 const KAI_STACK = "'標楷體', KaiTi, 楷體, DFKai-SB, serif";
+// `<明>`（厚觀法師 2026-12-04 470【七】）：貼進 Word 也要是新細明體，不能掉回本文字型。
+const MING_STACK = "'新細明體', PMingLiU, 細明體, MingLiU, serif";
 
 function formatHtml(box: HTMLElement): string {
   box.querySelectorAll<HTMLElement>('*').forEach((e) => {
     const cls = e.className || '';
     if (/\bquote\b|\bfmt-kai\b/.test(cls)) e.style.fontFamily = KAI_STACK;
+    if (/\bfmt-ming\b/.test(cls)) e.style.fontFamily = MING_STACK;
     if (/\bfmt-bold\b/.test(cls)) e.style.fontWeight = 'bold';
     if (/\bfmt-sup\b/.test(cls)) {
       e.style.verticalAlign = 'super';

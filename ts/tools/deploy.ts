@@ -733,7 +733,10 @@ async function pullViaCos(t: Target, cfg: CosCfg): Promise<boolean> {
       steps.push(`mkdir -p "$(dirname '${dst}')"`, `curl -fsSL --retry 3 --connect-timeout 20 -m 600 -o '${tmp}' '${urls.get(r)}'`,
         `chmod 644 '${tmp}'`, `mv -f '${tmp}' '${dst}'`);
     }
-    steps.push(`sha256sum ${todo.map(([r]) => `'${r}'`).join(' ')}`);
+    // 2026-12-08（fuyan 線修）：plink 會話起始目錄是 home，不是 docroot——上一版
+    // `sha256sum 'accelon26.exe' …` 相對路徑在 home 下跑，全部報 No such file
+    // （12-08 18:2x 實錄），COS 中轉每次被判失敗。補 cd 到 docroot 再比對。
+    steps.push(`cd '${t.docroot}' && sha256sum ${todo.map(([r]) => `'${r}'`).join(' ')}`);
     const out = tr.remote(steps.join(' && '), 'COS 內網拉齊');
     const got = new Map<string, string>();
     for (const line of out.split(/\r?\n/)) {

@@ -39,8 +39,27 @@ export interface ParallelDb {
   ready: boolean;
 }
 
-/** 群組屬性：`<集 p="…">` */
+/** 群組屬性：`<集 p="…">` ／ 群成員名單：`<集 pm="a,b,c">`（可選） */
 export const GROUP_ATTR = '集.p';
+export const GROUP_MEMBERS_ATTR = '集.pm';
+
+/**
+ * 讀 `<集 pm="…">`：庫自己申報同群成員的 dbname（逗號分隔）。
+ * 有這份名單就不必去開「目錄裡的每一個 adb」探 `p`——D:\accelon3 有 57 個庫，
+ * 第一次點 ¶ 晶片就慢在這些開啟上（作者 2026-12-06 回報）。沒宣告 → 照舊全掃。
+ */
+export async function groupMembersOf(r: AdbReader): Promise<string[]> {
+  const av = await r.attributeValues(GROUP_MEMBERS_ATTR).catch(() => null);
+  if (!av || !av.values) return [];
+  const out: string[] = [];
+  for (const v of av.values) {
+    for (const x of String(v ?? '').split(',')) {
+      const t = x.trim();
+      if (t && !out.includes(t)) out.push(t);
+    }
+  }
+  return out;
+}
 
 /**
  * 舊庫的退路：這些 adb 還沒有 `<集 p>`（重建時才會寫進去），先照舊清單走，
@@ -234,7 +253,11 @@ export async function parallelGroup(
   const cached = groupCache.get(key);
   if (cached) return { key, legacy: false, members: await cached };
   const task = (async (): Promise<GroupMember[]> => {
-    const names = new Set<string>([key, self, ...(await candidateNames())]);
+    // 有 `<集 pm>` 就照名單開（三個庫），沒有才掃全部候選（曾是 57 次開啟）
+    const declared = await groupMembersOf(r);
+    const names = new Set<string>(declared.length
+      ? [key, self, ...declared]
+      : [key, self, ...(await candidateNames())]);
     const members: GroupMember[] = [];
     for (const n of names) {
       if (!n) continue;
