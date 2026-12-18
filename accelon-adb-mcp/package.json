@@ -1,0 +1,19 @@
+{
+  "name": "accelon-adb-mcp",
+  "version": "1.0.0",
+  "description": "MCP server for accelon26 .adb: full search, offset pagination, page-locator context (adb_loc)",
+  "bin": {
+    "accelon-adb-mcp": "adb-mcp.cjs"
+  },
+  "scripts": {
+    "start": "node adb-mcp.cjs",
+    "http": "node node_modules/supergateway/dist/index.js --stdio \"node adb-mcp.cjs\" --outputTransport streamableHttp --host 0.0.0.0 --port 9230 --streamableHttpPath /mcp --logLevel info"
+  },
+  "dependencies": {
+    "supergateway": "^4.3.1"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "Apache-2.0"
+}
