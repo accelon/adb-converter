@@ -31,6 +31,8 @@
 | `go build` 突然要 gcc／`runtime/cgo` | 0 byte 或錯架構的 `.syso` | 重跑 `wails3 generate syso -arch …`；太小就刪掉 |
 | exe 裡是舊 UI | 先 `go build` 才建前端 | 固定「先前端、後 Go」；輸出先刪再建 |
 | 中文變亂碼 | Windows 命令列參數編碼 | 見 [yap-software-practice.md](yap-software-practice.md) §4.1 |
+| Android 上刪除／確認类按钮「按了沒反應」 | WebView `confirm()`／`alert()` 沒 onJsConfirm 處理時直接回 false／不顯示 | 改用套用內自製对话框；見 §8.5 |
+| 手機畫面改動不知有沒有生效（「一直沒更新」） | 無法肉眼驗、或裝機沒替換 | 用 adb forward＋WebView DevTools CDP 讀 DOM、並在畫面顯示 build 號；見 §8.5 |
 | 寫「下載」或「文件」資料夾被拒 | Controlled Folder Access／權限 | 準備退路目錄；回報實際寫入位置 |
 
 ### 0.1 如果只記十件事
@@ -768,6 +770,25 @@ App.exe（執行中）
 - 「加了簽章」不等於「第一次下載不會警告」。
 - 「CDP 測過」不等於「正式版行為一致」（production tag 可能關掉東西）。
 - 「更新流程跑過」不等於「中斷／壞檔／回滾都安全」。
+
+### 8.5 Android 真機 WebView 的 UI 自驗（CDP，不靠肉眼）
+
+作者鐵律是「驗證不能依賴他的肉眼，也不能用不可靠的 AI 視覺」。桌面能用 Windows WebView2 的 devtools（§2.7、§8.2）；**Android 真機**同樣可自驗，方法是把 Wails 內嵌 WebView 的 DevTools socket 透過 adb 轉出來，用 CDP 直接操作／讀取渲染後的 DOM。前提與坑：
+
+- **需要 debuggable build**：Android 的 WebView 只在 app 為 debuggable 時暴露 `@webview_devtools_remote_<N>` unix socket。測試期的 release 可在 `app/build.gradle` 把 release `debuggable true`（正式版務必關掉，附帶 `lint` 也會 warn）。
+- **`<N>` 是 WebView 渲染程序 id，不是 `pidof <pkg>`**，兩者常不同。從 `adb shell cat /proc/net/unix | grep webview_devtools_remote_` 取。每次 force-stop＋重啟 N 都會變，要**重抓、重 forward**。
+- 取 ws url 並驅動：
+  ```bash
+  adb -s <serial> forward tcp:9222 localabstract:webview_devtools_remote_<N>
+  curl http://127.0.0.1:9222/json            # 找 type=page 的 webSocketDebuggerUrl
+  # Node 22+ 有全域 WebSocket（免裝 puppeteer）；Runtime.evaluate 一個 async IIFE，
+  # 用 returnByValue＋awaitPromise，回傳 DOM 讀到的具體值（不是截圖）。
+  ```
+- 頁面函式多在 bundle 內（非 global），**靠 DOM 元素 `.click()` 觸發**流程，不要試圖直接呼叫內部函式。
+- `/json` 偶發連線逾時：通常是 socket 還沒起來或 forward 到舊 N；重啟→重抓 N→重 forward→重 curl。
+- **Android WebView 的 `confirm()`／`alert()` 不可靠**：宿主沒實作 `onJsConfirm`／`onJsAlert` 時，`confirm()` 會**不彈窗直接回 false**、`alert()` 不顯示。凡是用原生 `confirm()` 守門的动作（刪除、覆寫確認）在 WebView 內會**靜默失敗**（程式以為使用者按了取消）。解法：改用**套用內的自製对话框／toast**（HTML overlay + Promise），別依賴原生彈窗。桌面 WebView2 多數會顯示原生框，所以這個坑**只在 Android 爆**——更要靠真機自驗抓出來。
+
+> 專案級的可複製腳本與端點细节，放該專案的 skill／README；這裡只留跨專案通用的 Android 真機自驗紀律。
 
 ---
 
