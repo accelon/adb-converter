@@ -534,6 +534,30 @@ export function tierContext(): RenderContext {
 const STEMS = '甲乙丙丁戊己庚辛壬癸';
 const BRANCHES = '子丑寅卯辰巳午未申酉戌亥';
 
+/**
+ * 會依「標題開頭的天干／地支」自動換色的**科判級別標籤**（陳裕文 2026-12-19 UID 603）。
+ *
+ * 厚觀法師反映《印順法師佛學著作集》(ys.adb) 的分段標題「顏色都一樣、且沒有縮排」——
+ * 根因是 ys 用的目次級別鏈是 `t="部,章,節,項,干,一,數,Ａ,Ｂ…"`（見各書 `<書 t=…>` 宣告），
+ * 與 fuyan／成佛之道那套 `項/目/小目/細目/小節/子項…` 不同名。原本的語意換色只認
+ * `章/節/項` 三個標籤，`部/干/一/數/Ａ/Ｂ…` 全走「標籤首見順序」的 `tagChroma`，再被
+ * `tagChromaIndex` 的 `%8` 夾模繞回——同頁相鄰幾層天干標題（例「庚三／辛一／壬一／壬二」，
+ * 見 `ys 1p65a`）因此塌成同一色，分不出階層。
+ *
+ * 修法：把「依天干／地支文字換色」的觸發條件從 `章/節/項` 擴充到 ys 這條級別鏈。判定仍走
+ * 標題**開頭的字**（`labelDepthIndex`：甲→0、乙→1…、子→2…），所以就算資料端某條標題層級
+ * 標得不一致（同段 `庚三` 掛 `<Ｂ>`、`辛一/壬一/壬二` 掛 `<部>`），畫面仍照紙本上的天干序換色。
+ *
+ * **不影響其他庫**：fuyan 源檔 `<部><干><一><數><Ａ>…<Ｂ>` 出現次數全為 0（實測），
+ * 且原有 `章/節/項` 的判定結果完全不變，故 fuyan／taisho／法華的顏色一筆都不動。
+ * 維持排除 `書`（書名「丁玲…」的「丁」不是科判，見下方註解）。
+ */
+const SEMANTIC_TIER_TAGS = new Set([
+  '章', '節', '項',                       // 既有（fuyan／成佛之道系）
+  '部', '干', '一', '數',                  // ys 目次鏈：部→章→節→項→干→一→數
+  'Ａ', 'Ｂ', 'Ｃ', 'Ｄ', 'Ｅ', 'Ｆ', 'Ｇ', 'Ｈ', 'Ｉ', 'Ｊ', 'Ｋ',  // ys 字母級
+]);
+
 export function labelDepthIndex(label?: string): number | null {
   const ch = [...(label ?? '').trim()][0];
   if (!ch) return null;
@@ -558,10 +582,11 @@ export function tagChromaIndex(tag: string, depth: number, ctx: RenderContext = 
   // 靠編號比對的語意染色抓不到它；改成看標題開頭的字——以「※」帶頭的一律固定色號 5（紫），
   // 於是全書十幾處同一個顏色，且與章／節／小節／項 的色都不同。
   if (label && label.trimStart().startsWith('※')) return 5;
-  // 天干／地支序的語意染色只適用於「章／節／項」——這是 repairSemanticTree /
-  // resolveSemanticLabels 重掛的範圍（ys 的甲一、乙一…）。`書` 這一層的標題
-  // （如「丁玲《…》」的「丁」）是普通書名，不該被當成語意層級而染成別的顏色。
-  const semantic = (tag === '章' || tag === '節' || tag === '項') && label ? labelDepthIndex(label) : null;
+  // 天干／地支序的語意染色適用於 fuyan 系的 `章/節/項`，以及《印順法師佛學著作集》的
+  // 目次級別鏈（`部/干/一/數/Ａ…`，陳裕文 2026-12-19 603，名單見 SEMANTIC_TIER_TAGS）。
+  // `書` 這一層的標題（如「丁玲《…》」的「丁」）是普通書名，不該被當成語意層級而染成別的顏色，
+  // 故 SEMANTIC_TIER_TAGS 不含 `書`。
+  const semantic = SEMANTIC_TIER_TAGS.has(tag) && label ? labelDepthIndex(label) : null;
   if (semantic != null) return semantic;
   const tagDepth = ctx.depthOf?.get(tag);
   const tc = ctx.tagChroma?.get(tag);
