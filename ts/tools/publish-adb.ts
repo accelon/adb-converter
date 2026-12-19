@@ -113,7 +113,7 @@ function indexFiles(): string[] {
   }
   return out;
 }
-const MAX_PUBLIC = 30 * 1024 * 1024;   // 大於 30 MB 的底座仍可整檔下載，但要明確加 --allow-large
+const MAX_PUBLIC = 31 * 1024 * 1024;   // 大於 31 MB 的底座仍可整檔下載，但要明確加 --allow-large（作者 2026-12-19：30→31 MiB，ys.adb 注文照原書斷行後 30.06 MiB，維持正常更新面板）
 const ALLOW_LARGE = args.includes('--allow-large');
 const FORCE = args.includes('--force');   // 即便線上 sha 已相同也重推（用來實測 rsync 續傳）
 let statuses: Record<string, { status?: string }> = {};
