@@ -969,8 +969,11 @@ function realmLastLine(ctx: DocCtx | null, realm: { from: number; to: number }, 
   if (!mp || !v.length) return first;
   const cut = edgeLine(ctx, Math.max(realm.from, realm.to - 1));
   if (cut < first) return first;
-  // a line whose VA equals the realm end belongs to the NEXT realm
-  const at = mp.lineStartOf(cut);
+  // a line whose START VA is at or past the realm end belongs to the NEXT realm.
+  // 用行的起始 VA（不是位元組位移 lineStartOf＝PA）來比較：當 `<檔>` 收尾標記
+  // 落在上一本末行的同一行內時，末行的起始 VA 仍 < realm.to，必須留給本本，
+  // 否則就會「每本最後一行不見」（作者 2026-12-21，裕文 619）。
+  const at = mp.lineVaStart(cut);
   return v[cut] >= realm.to && at >= realm.to && cut > first ? cut - 1 : cut;
 }
 

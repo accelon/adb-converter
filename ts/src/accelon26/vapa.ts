@@ -419,7 +419,7 @@ export class VaPaMapper {
    * `<隱>` sits at 11), so the start of line i is `lines.virtual[i-1] + 1`.
    * `edgeLine` already reads the table this way (`first line whose end >= va`).
    */
-  private lineVaStart(index: number): number {
+  lineVaStart(index: number): number {
     return index > 0 ? (this.linesV?.[index - 1] ?? -1) + 1 : 0;
   }
 

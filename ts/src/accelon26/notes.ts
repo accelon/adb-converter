@@ -536,9 +536,17 @@ async function noteContext(n: string, fromLine: number): Promise<{ crumb: string
   const TERM = /[。？！?!]/;
   const first = Math.max(0, line - 1);
   const seg: string[] = [];
-  for (let k = 0; k < 4; k++) {
-    const t = await r.physicalText(m.lineStartOf(first + k), m.lineStartOf(first + k + 1)).catch(() => '');
-    if (!t) break;
+  for (let k = 0; k < 6; k++) {
+    // 2026-12-20（作者回報：hover `<釋 n="16" pg="5p77">` 說「找不到對應的註」但點得下去）：
+    // 兩個根因一次修。①取字源：原本用 `r.physicalText(m.lineStartOf(...))`，跟 `findRef`
+    //   驗證用的 `m.lineText(i)` 不同源——正文／腳注分兩書時 hover 停在腳注書，讀的是當前
+    //   reader 座標，取不到正文那行的 `<註 n>` 原文。改用與 findRef 同源的 `m.lineText`。
+    // ②空行中斷：`first = line-1` 常落在頁錨／空白行，舊的 `if (!t) break` 會在還沒讀到
+    //   含 `<註 n>` 的那一行（k=1）前就中斷 → raw 變空 → 假性「找不到」。改成 `continue`
+    //   跳過空行，並多讀兩行（k<6）兜住跨行句子。
+    let t = '';
+    try { t = (await m.lineText(first + k)) ?? ''; } catch { t = ''; }
+    if (!t) continue;
     seg.push(t);
     const rawSoFar = seg.join('');
     const idx = rawSoFar.indexOf('<註 ');
