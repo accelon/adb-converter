@@ -1,13 +1,13 @@
 {
   "app": "accelon26",
-  "updated": "2026-12-21T03:16:23Z",
+  "updated": "2026-12-21T06:34:50Z",
   "releases": [
     {
       "date": "2026-12-21",
       "file": "releases/accelon26-2026-12-21.zip",
-      "buildTime": "2026-12-21T03:15:00Z",
-      "size": 9303715,
-      "sha256": "42191540aabb80578b992210f5baa1f73c541e106b02cb6e24cc961ca9ba7800"
+      "buildTime": "2026-12-21T06:30:00Z",
+      "size": 9303794,
+      "sha256": "65bab23a0507a257e69be7da52ab94b18ccdaa1ec89e9e5859119f195fa45ce4"
     },
     {
       "date": "2026-12-19",

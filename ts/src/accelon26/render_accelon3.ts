@@ -569,6 +569,33 @@ export function labelDepthIndex(label?: string): number | null {
 }
 
 /**
+ * 依「標題開頭的天干」算**層級縮排的第幾層**（陳裕文 2026-12-21 UID 620）。
+ *
+ * 603 那輪把《印順法師佛學著作集》(ys.adb) 級別鏈的**換色**擴充成走標題開頭的天干／地支字
+ * （`SEMANTIC_TIER_TAGS` ＋ `labelDepthIndex`），顏色分層了，但**縮排**仍走另一套
+ * （`KEPAN_BAR_TIERS` 標籤階梯，且要 `<集 c="kepanindent">` 旗標）。ys 沒開這個旗標、
+ * 它的 `部/章/節/項/干/一/數/Ａ…` 也不在 `KEPAN_BAR_TIERS` 名單裡，所以「甲二／乙一／丙一／
+ * 丁一／戊一／己一」六行全部頂在同一個左邊界——法師與裕文看到的「縮排都在同一個位置」。
+ *
+ * 修法與換色**同一訊號**：同一個天干就同一層色、同一層縮排，兩者永遠對齊，且不受資料端
+ * 標籤掛得不一致（同段 `庚三` 掛 `<Ｂ>`、`辛一` 掛 `<部>`）影響。ys 科判只用天干（實測
+ * 地支開頭僅 2 筆且是「未來的世界／子寬居士」這種普通字，非科判序），故這裡**只認天干**、
+ * 不認地支，避免把普通字誤當層級。序不取模（甲→0、乙→1…癸→9），才是一階一階遞增。
+ *
+ * 只在 `lv=`（法華系 19 層）之後、`ind=` 之前生效：法華照原本 `lv` 那條路不動；ys 資料端
+ * 殘留的 `<數 ind="1">`（206 筆，是沒有系統化縮排時手動硬補的）會被正確的天干序蓋過。
+ * fuyan 源檔 `章/節/項/目` 開頭為天干者 0 筆、yl7（法華）天干科判全帶 `lv=`（實測），
+ * 故 fuyan／法華／taisho 一個像素都不動。回傳 `undefined`＝這行不適用天干縮排（照原本邏輯）。
+ */
+export function stemTierIndex(label?: string, tag?: string): number | undefined {
+  if (!tag || !SEMANTIC_TIER_TAGS.has(tag)) return undefined;
+  const ch = [...(label ?? '').trim()][0];
+  if (!ch) return undefined;
+  const s = STEMS.indexOf(ch);
+  return s >= 0 ? s : undefined;
+}
+
+/**
  * 標籤的色號（0–7，作者 2026-10-18）：有 `tagChroma` 就依標籤，否則退回深度。
  * 內文標題、breadcrumb、目錄樹的 tDot 都用這一個，顏色才會一致。
  *
@@ -781,7 +808,7 @@ export interface RenderBlock {
  */
 export class Accelon3Renderer {
   /** 目前還開著的標題（跨行） */
-  private stack: { tag: string; depth: number; color?: string; plain?: boolean }[] = [];
+  private stack: { tag: string; depth: number; color?: string; plain?: boolean; label?: string }[] = [];
   /** 被隱藏標籤（樹／隱）包住的次數 */
   private hidden = 0;
   /** 目前還開著的連結錨點（`_名`／`聯`）；收尾時依這個 stack 關 </a> */
@@ -959,7 +986,7 @@ export class Accelon3Renderer {
     return out + esc(this.conv(decoded.slice(i)));
   }
 
-  private openSpan(tag: string, depth: number, colorOverride?: string, lvl?: number, indStep?: number, plain?: boolean): string {
+  private openSpan(tag: string, depth: number, colorOverride?: string, lvl?: number, indStep?: number, plain?: boolean, label?: string): string {
     // 本文（不在標題堆疊裡）永遠 1em；「往上一層」＋2px，最多 180%（作者 2026-10-18）。
     // 有 depthSteps（renderPageBlocks 依本頁算的相對層級）就用它 —— 這才是使用者看到的
     // 「和本文平緩過渡」；沒有就退回舊的絕對深度算法（直接 new 這支類別的場合）。
@@ -980,14 +1007,19 @@ export class Accelon3Renderer {
     const color = custom?.color || colorOverride || `var(--tag-text-${tagChromaIndex(tag, depth, this.ctx)})`;
     // `lv` 的兩件事：左縮進（每層 0.9em，最多 12em，19 層也不會把版面擠爆）與色號。
     const lvColor = lvl ? (custom?.color || `var(--tag-text-${(lvl - 1) % 8})`) : color;
-    // 層級縮排的「第幾層」：有 `ind=` 照 ind（12p87「A、」例外，厚觀法師 2026-12-04 468：
-    // 「請將A往前移，1、2往後縮排」——紙本 C04 A、=2 字、1、=3 字，逐列覆寫用）；有 `lv` 照 lv
-    // （法華系 19 層，作者 2026-11-15 方案丙）；沒有 `lv` 也沒有 `ind`，而這一庫宣告了
-    // `kepanindent`，就照科判條的階梯（`kepanBarLadder`：樹深度由淺到深，同深度
-    // 再照名單先後拆層；厚觀法師 2026-12-02 450 二 ＋ 2026-12-04 465 三）。
-    // 三者都只動 padding-left，**字級與顏色一律不變**——法師這輪要的是階層看得出來，不是新配色。
-    const step = indStep !== undefined ? indStep
-      : lvl ? (lvl > 1 ? lvl - 1 : 0)
+    // 層級縮排的「第幾層」優先序：
+    // 1) 有 `lv` 照 lv（法華系 19 層，作者 2026-11-15 方案丙；yl7 天干科判全帶 lv，走這條）。
+    // 2) 標題開頭是天干、且標籤在 `SEMANTIC_TIER_TAGS` → 照天干序縮排（`stemTierIndex`，
+    //    陳裕文 2026-12-21 620：《著作集》「甲二／乙一／丙一…」與換色同一訊號，逐級往內）。
+    // 3) 有 `ind=` 照 ind（12p87「A、」例外，厚觀法師 2026-12-04 468：字母／數字級的逐列覆寫；
+    //    單位與階梯同，一格 0.9em。天干行已在上一條被正確序蓋過，不會吃到 ys 殘留的 ind="1"）。
+    // 4) 沒有以上、而這一庫宣告了 `kepanindent`，才照科判條標籤階梯（`kepanBarLadder`：樹深度
+    //    由淺到深，同深度再照名單先後拆層；厚觀法師 2026-12-02 450 二 ＋ 2026-12-04 465 三）。
+    // 四者都只動 padding-left，**字級與顏色一律不變**——法師這輪要的是階層看得出來，不是新配色。
+    const stemStep = stemTierIndex(label, tag);
+    const step = lvl ? (lvl > 1 ? lvl - 1 : 0)
+      : stemStep !== undefined ? stemStep
+      : indStep !== undefined ? indStep
       : (this.opts.kepanIndent && KEPAN_BAR_TIERS.has(tag)
         ? (kepanBarLadder(this.ctx).get(tag) ?? Math.max(0, depth - kepanBarBase(this.ctx))) : 0);
     const indent = step > 0 ? `padding-left:${Math.min(12, step * 0.9).toFixed(1)}em;` : '';
@@ -1048,7 +1080,7 @@ export class Accelon3Renderer {
     // 跨行的標題：這一行開頭先把還開著的補回來（行尾會全部收掉）；
     // 顏色沿用開啟那一行算好的（作者 2026-11-05：天干／地支標題依序換色，
     // 續行不能重新用層次色，否則同一個標題會前後不同色）。
-    for (const s of this.stack) html += this.openSpan(s.tag, s.depth, s.color, undefined, undefined, s.plain);
+    for (const s of this.stack) html += this.openSpan(s.tag, s.depth, s.color, undefined, undefined, s.plain, s.label);
     // 跨行的 <釋>：同理，每行重新開（不自閉合、而且真的有 n= 的才開）
     for (const note of this.notes) if (!note.line && note.n) html += this.noteSpan(note.n);
     // 跨行的 <引>：這一行開頭先把楷體外框補回來（行尾會收掉）
@@ -1508,8 +1540,8 @@ export class Accelon3Renderer {
         // 《成佛之道講義》全書科判改字色以比較多色）——資料端在科判行標 plain="1"，
         // 畫面這一列不鋪底色條、字色照該層；目錄樹不受影響（標籤與 nav 都不變）。
         const plainOn = attrValue(attrs, 'plain') === '1';
-        this.stack.push({ tag: name, depth, color, plain: plainOn });
-        html += this.openSpan(name, depth, color, lvl, indStep, plainOn);
+        this.stack.push({ tag: name, depth, color, plain: plainOn, label: upcoming });
+        html += this.openSpan(name, depth, color, lvl, indStep, plainOn, upcoming);
       }
     }
 
