@@ -8,7 +8,7 @@ import {
   counts, defaultFontOf, entryOf, fontFamilyOf, memberIndex, parseSettings, rampColor, resetTagStyles,
   setActiveDb, setEntry, tagStyleOf, toSettingsFile,
 } from '../src/accelon26/tag-style';
-import { Accelon3Renderer } from '../src/accelon26/render_accelon3';
+import { Accelon3Renderer, stemTierIndex, stemTierPadEm } from '../src/accelon26/render_accelon3';
 
 let pass = 0, fail = 0;
 const ok = (name: string, cond: boolean, detail = '') => {
@@ -159,6 +159,43 @@ setEntry('global', '章', { color: '#7cc0ff', size: 200, font: 'DFKai-SB', font2
     html);
 }
 setEntry('global', '章', null);
+
+// ---- 干支 22 層縮排（陳裕文 2026-12-27 UID 648） ----------------------------
+// 《著作集》3p143a：癸二（<Ｄ ind="5">）原本被排得比子一／丑一還內——縮排只認天干、
+// 漏了地支那一輪。這裡鎖住三件事：地支接在天干後面、深度壓得下來、逐層嚴格遞增。
+{
+  ok('干支序：甲→0、癸→9、子→10、丑→11、亥→21',
+    stemTierIndex('甲一 x', '部') === 0 && stemTierIndex('癸二 x', 'Ｄ') === 9
+    && stemTierIndex('子一 x', 'Ｅ') === 10 && stemTierIndex('丑一 x', 'Ｆ') === 11
+    && stemTierIndex('亥三 x', 'Ｋ') === 21);
+  ok('干支序：同一個字換到非科判標籤（本文）不適用',
+    stemTierIndex('子一 x', '段') === undefined && stemTierIndex('子寬居士', '文') === undefined);
+  ok('干支序：普通字（非干支開頭）不適用，照 ind／標籤階梯',
+    stemTierIndex('四、釋', '部') === undefined);
+  const pads = GROUP_TAGS.map((ch) => stemTierPadEm(stemTierIndex(`${ch}一 x`, '部')!));
+  ok('縮排：22 層嚴格遞增（子一定比癸深）',
+    pads.every((p, i) => i === 0 || p > pads[i - 1]), JSON.stringify(pads.slice(9, 12)));
+  ok('縮排：深度已壓下來（癸 ≤5em、亥 ≤7em；作者裁「8.1em 太多」）',
+    pads[9] <= 5 && pads[21] <= 7, `癸=${pads[9]} 亥=${pads[21]}`);
+  // 22 層要壓在 ~6.4em 內，增量必然逐層收斂（作者 12-27：「越到後面的層越小沒關係」）。
+  // 標準落在 ys 實際用得多的兩層：子 44 條、丑 20 條（占 104 條地支科判的 6 成）要明顯分得開；
+  // 寅～亥各 ≤11 條，收斂到 0.1em 級別可接受，只要求不倒回、不撞平。
+  ok('縮排：子／丑兩層明顯比癸深（各 ≥0.25em）',
+    pads[10] - pads[9] >= 0.25 && pads[11] - pads[10] >= 0.25,
+    `癸=${pads[9]} 子=${pads[10]} 丑=${pads[11]}`);
+  ok('縮排：甲～辰每層都還分得出來（相鄰差 ≥0.15em）',
+    pads.slice(1, 15).every((p, i) => p - pads[i] >= 0.15), JSON.stringify(pads.slice(13, 15)));
+  ok('縮排：收尾仍嚴格遞增（戌、亥不會倒回或撞平）',
+    pads[21] > pads[20] && pads[20] > pads[19], JSON.stringify(pads.slice(-3)));
+  // 癸二／子一／丑一 實際輸出（ys 的 <Ｄ>/<Ｅ>/<Ｆ>，源檔 ind 不可靠：己～癸多為 ind="0"）
+  const r = new Accelon3Renderer({ depthOf: new Map([['Ｄ', 1], ['Ｅ', 2], ['Ｆ', 3]]), levels: 4 });
+  const gui = r.line('<Ｄ ind="5">癸二 別釋權實義</Ｄ>');
+  const zi = r.line('<Ｅ ind="6">子一 約分段生死通昔說</Ｅ>');
+  const chou = r.line('<Ｆ ind="7">丑一 別說二死</Ｆ>');
+  const padOf = (h: string) => Number(/padding-left:([\d.]+)em/.exec(h)?.[1] ?? -1);
+  ok('renderer：癸二／子一／丑一 逐層往內（不再倒置）',
+    padOf(zi) > padOf(gui) && padOf(chou) > padOf(zi), `${padOf(gui)} < ${padOf(zi)} < ${padOf(chou)}`);
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

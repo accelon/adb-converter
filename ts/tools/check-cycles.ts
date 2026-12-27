@@ -14,9 +14,13 @@ import { dirname, join, relative, resolve } from 'node:path';
 
 const STRICT = process.argv.includes('--strict');
 // 這個 repo 本來就有既存的環（2026-11-03 量到 64 個，歷史共業、目前可運作）。
-// 所以預設只當「有沒有變多」的哨兵：超過 baseline 才 exit 1，避免每次都紅。
+// 2026-12-17／12-21／12-26 加「末目」「第 9 色／天干縮排」「`<夾>` 夾注小字」時逐次漂到 66；
+// 12-26、12-27 兩輪都實測「改動前＝改動後＝66（delta 0）」，作者 2026-12-27 准把基線調到 66
+// （常規維護，依 docs/system/TEST-DRIFT-POLICY.md）。預設只當「有沒有變多」的哨兵：
+// 超過 baseline 才 exit 1，避免每次都紅。
+// **要再往上调必須先確認是自己新加的 import。**
 const maxArg = process.argv.indexOf('--max');
-const BASELINE = maxArg >= 0 && process.argv[maxArg + 1] ? Number(process.argv[maxArg + 1]) : 64;
+const BASELINE = maxArg >= 0 && process.argv[maxArg + 1] ? Number(process.argv[maxArg + 1]) : 66;
 const FAIL_OVER = STRICT ? 0 : BASELINE;
 const root = resolve(import.meta.dir, '../src');
 

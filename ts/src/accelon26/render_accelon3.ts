@@ -76,6 +76,10 @@ export const FMT_TAGS: Record<string, string> = {
   // （法師 519 三：「文字反顏色但不加底色」）。深淺仍由外層 表科／科判條的 ind 管。
   框: 'fmt-box', _框: 'fmt-box',
   上標: 'fmt-sup',
+  // 作者 2026-12-26 准「可以做」（厚觀法師 636【二】）：`<夾>`＝夾注小字（2017 版每段夾注
+  // 排成小字）。資料端把 `[卍]`／`[下是法]` 這類夾注包成 `<夾>…</夾>`，走同一套 fmtStack，
+  // 跨行照 `<粗>`／`<框>` 收尾重開。渲染細節見 template.html 的 `.fmt-small`。
+  夾: 'fmt-small', _夾: 'fmt-small',
   // 作者 2026-11-25：科判對照表兩欄經文文字差異，標準 diff 三色——
   // 除=少(remove)紅、加=多(add)綠、異=替換(replace)黃。
   除: 'fmt-del', _除: 'fmt-del',
@@ -569,7 +573,8 @@ export function labelDepthIndex(label?: string): number | null {
 }
 
 /**
- * 依「標題開頭的天干」算**層級縮排的第幾層**（陳裕文 2026-12-21 UID 620）。
+ * 依「標題開頭的天干／地支」算**層級縮排的第幾層**（陳裕文 2026-12-21 UID 620；
+ * 2026-12-27 UID 648 把地支那半接齊）。
  *
  * 603 那輪把《印順法師佛學著作集》(ys.adb) 級別鏈的**換色**擴充成走標題開頭的天干／地支字
  * （`SEMANTIC_TIER_TAGS` ＋ `labelDepthIndex`），顏色分層了，但**縮排**仍走另一套
@@ -577,22 +582,60 @@ export function labelDepthIndex(label?: string): number | null {
  * 它的 `部/章/節/項/干/一/數/Ａ…` 也不在 `KEPAN_BAR_TIERS` 名單裡，所以「甲二／乙一／丙一／
  * 丁一／戊一／己一」六行全部頂在同一個左邊界——法師與裕文看到的「縮排都在同一個位置」。
  *
- * 修法與換色**同一訊號**：同一個天干就同一層色、同一層縮排，兩者永遠對齊，且不受資料端
- * 標籤掛得不一致（同段 `庚三` 掛 `<Ｂ>`、`辛一` 掛 `<部>`）影響。ys 科判只用天干（實測
- * 地支開頭僅 2 筆且是「未來的世界／子寬居士」這種普通字，非科判序），故這裡**只認天干**、
- * 不認地支，避免把普通字誤當層級。序不取模（甲→0、乙→1…癸→9），才是一階一階遞增。
+ * 修法與換色**同一訊號**：同一個干支就同一層色、同一層縮排，兩者永遠對齊，且不受資料端
+ * 標籤掛得不一致（同段 `庚三` 掛 `<Ｂ>`、`辛一` 掛 `<部>`）影響。
+ *
+ * 2026-12-27（裕文 648「天干地支的位置」）：縮排原本**只認天干**，于是 3p143a 的
+ * 「癸二（`<Ｄ ind="5">`）→ 第 9 層」比它下面的「子一（`<Ｅ ind="6">`）→ 不是天干、退回
+ * ind／標籤階梯」還往內，上下層級倒置。ys 的科判在十干用盡後接十二支
+ * （癸二→子一→丑一→寅一→卯一→辰一…一路到 `<Ｋ>`），與 `tag-style.ts` 的
+ * 「天干地支同一設定、**22 層**」原是同一套序，故這裡**干支都認**：
+ * 甲→0 … 癸→9、子→10 … 亥→21。序不取模，才是一階一階遞增。
+ *
+ * 誤判風險由標籤閘擋掉：只有 `SEMANTIC_TIER_TAGS`（科判級別標籤）會走到這裡，
+ * 本文／`<段>` 裡的「子寬居士」「未來的世界」不在名單內。12-27 實測
+ * `ys/build/ys-linked.txt` 地支開頭的科判行 104 條（子 44／丑 20／寅 11／卯 10／辰 8／
+ * 巳 6／午 4／未 1）全是「地支＋數字」的真科判，無普通文字誤判。
  *
  * 只在 `lv=`（法華系 19 層）之後、`ind=` 之前生效：法華照原本 `lv` 那條路不動；ys 資料端
- * 殘留的 `<數 ind="1">`（206 筆，是沒有系統化縮排時手動硬補的）會被正確的天干序蓋過。
+ * 殘留的 `ind` 不可靠（實測「己～癸」1,000 多行寫成 `ind="0"`、甲～戊多數沒有 ind），
+ * 一律被正確的干支序蓋過——若改走「ind 優先」，那六行會退回 620 抱怨的頂格。
  * fuyan 源檔 `章/節/項/目` 開頭為天干者 0 筆、yl7（法華）天干科判全帶 `lv=`（實測），
- * 故 fuyan／法華／taisho 一個像素都不動。回傳 `undefined`＝這行不適用天干縮排（照原本邏輯）。
+ * 故 fuyan／法華／taisho 一個像素都不動。回傳 `undefined`＝這行不適用干支縮排（照原本邏輯）。
  */
 export function stemTierIndex(label?: string, tag?: string): number | undefined {
   if (!tag || !SEMANTIC_TIER_TAGS.has(tag)) return undefined;
   const ch = [...(label ?? '').trim()][0];
   if (!ch) return undefined;
   const s = STEMS.indexOf(ch);
-  return s >= 0 ? s : undefined;
+  if (s >= 0) return s;
+  const b = BRANCHES.indexOf(ch);
+  return b >= 0 ? STEMS.length + b : undefined;
+}
+
+/**
+ * 干支 22 層的**左縮排量**（作者 2026-12-27 裁：「把 indent 縮小一點，越到後面的層越小沒關係，
+ * 8.1em 太多了」）。
+ *
+ * 原本每層固定 0.9em：癸（第 9 層）就 8.1em，子／丑再接內會一路吃掉十幾個 em，
+ * 內文被擠成一條直排。依作者裁示改兩件事：
+ *   * **一格從 0.9em 降到 0.5em**：癸 4.5em（原本 8.1em），整條階梯深度減一半；
+ *   * **第 10 層（子）起增量逐層遞減**（0.42→0.37→0.30→0.26…em，乘 `STEM_TIER_DECAY`），
+ *     十二支全加起來只多約 2.4em，最深約 6.9em（甲 0.5 → 癸 4.5 → 子 4.9 → 丑 5.3 → 亥 6.9）。
+ * 每一層仍嚴格遞增、且深層增量 ≥0.2em，不會四捨五入後撞平（分不出深淺就又回到 620 的毛病）。
+ * 只有干支這一路用新階梯；`lv=`（法華 19 層）與 `ind=`（12p87 逐列覆寫）照原本
+ * 「一格 0.9em、上限 12em」，法師驗過的版面一個像素都不動。
+ */
+const STEM_TIER_STEP_EM = 0.5;                      // 干支階梯一格（原本跟 lv／ind 同為 0.9em）
+const STEM_TIER_DECAY = 0.8;                        // 第 10 層（子）起每層增量乘這個倍數
+const STEM_TIER_MAX_EM = 12;                        // 與 lv／ind 同一上限，深層不會無限往內
+export function stemTierPadEm(step: number): number {
+  if (step <= 9) return step * STEM_TIER_STEP_EM;
+  // 前 9 格等距，第 10 格起是等比級數：base·9 + base·d·(1-d^k)/(1-d)，k＝step-9。
+  const k = step - 9;
+  const tail = (1 - Math.pow(STEM_TIER_DECAY, k)) / (1 - STEM_TIER_DECAY);
+  return Math.min(STEM_TIER_MAX_EM,
+    STEM_TIER_STEP_EM * 9 + STEM_TIER_STEP_EM * STEM_TIER_DECAY * tail);
 }
 
 /**
@@ -997,9 +1040,13 @@ export class Accelon3Renderer {
     // 作者 2026-10-22：標籤樣式（設置 → 標籤樣式）優先；沒有自訂就維持原本的 auto。
     const custom = tagStyleOf(tag);
     // 厚觀法師 2026-12-07 504：「科判有反顏色就容易與內文分辨，因此科判跟內文一樣大即可。」
-    // ⇒ 科判條（KEPAN_BAR_TIERS）與科判對照表（表科）的字級一律 1em（與內文同大），靠反色＋縮排分辨深淺；
-    //   章／小章／節這些書的大標題不在 KEPAN_BAR_TIERS，仍照原本的字級階梯放大，不受影響。
-    const isKepan = KEPAN_BAR_TIERS.has(tag) || tag === '表科';
+    // ⇒ 科判條（KEPAN_BAR_TIERS）與科判對照表（表科）的字級一律 1em（與內文同大），靠反色＋縮排分辨深淺。
+    //   2026-12-27（厚觀法師 646 二「科判反顏色即可，字體不要放大」指 9p80 的 `<節>`；作者裁「節也改成同內文大小」）：
+    //   `節` 也加入「與內文同大」這一組——**只有字級**，`節` 仍然不在 `KEPAN_BAR_TIERS` 名單內，
+    //   所以不會長出反白底色條（template L1194–1207 那組選取器一個標籤都沒加），
+    //   層級縮排的基準（`kepanBarBase`／`kepanBarLadder`）與目錄樹、色號全都不變。
+    //   章／小章仍是書的大標題，照字級階梯放大，不受影響。
+    const isKepan = KEPAN_BAR_TIERS.has(tag) || tag === '表科' || tag === '節';
     let size = !this.opts.headScale ? ''
       : isKepan ? 'font-size:1em;'
       : (n > 0 ? `font-size:min(calc(1em + ${n * LEVEL_STEP_PX}px), ${LEVEL_MAX_SCALE}em);` : 'font-size:1em;');
@@ -1009,10 +1056,11 @@ export class Accelon3Renderer {
     const lvColor = lvl ? (custom?.color || `var(--tag-text-${(lvl - 1) % 8})`) : color;
     // 層級縮排的「第幾層」優先序：
     // 1) 有 `lv` 照 lv（法華系 19 層，作者 2026-11-15 方案丙；yl7 天干科判全帶 lv，走這條）。
-    // 2) 標題開頭是天干、且標籤在 `SEMANTIC_TIER_TAGS` → 照天干序縮排（`stemTierIndex`，
-    //    陳裕文 2026-12-21 620：《著作集》「甲二／乙一／丙一…」與換色同一訊號，逐級往內）。
+    // 2) 標題開頭是天干／地支、且標籤在 `SEMANTIC_TIER_TAGS` → 照干支序縮排（`stemTierIndex`，
+    //    陳裕文 2026-12-21 620 ＋ 2026-12-27 648：《著作集》「甲二／乙一…」與換色同一訊號，
+    //    十干用盡後接十二支，共 22 層）。
     // 3) 有 `ind=` 照 ind（12p87「A、」例外，厚觀法師 2026-12-04 468：字母／數字級的逐列覆寫；
-    //    單位與階梯同，一格 0.9em。天干行已在上一條被正確序蓋過，不會吃到 ys 殘留的 ind="1"）。
+    //    單位與階梯同，一格 0.9em。干支行已在上一條被正確序蓋過，不會吃到 ys 殘留的 ind="0"）。
     // 4) 沒有以上、而這一庫宣告了 `kepanindent`，才照科判條標籤階梯（`kepanBarLadder`：樹深度
     //    由淺到深，同深度再照名單先後拆層；厚觀法師 2026-12-02 450 二 ＋ 2026-12-04 465 三）。
     // 四者都只動 padding-left，**字級與顏色一律不變**——法師這輪要的是階層看得出來，不是新配色。
@@ -1022,7 +1070,11 @@ export class Accelon3Renderer {
       : indStep !== undefined ? indStep
       : (this.opts.kepanIndent && KEPAN_BAR_TIERS.has(tag)
         ? (kepanBarLadder(this.ctx).get(tag) ?? Math.max(0, depth - kepanBarBase(this.ctx))) : 0);
-    const indent = step > 0 ? `padding-left:${Math.min(12, step * 0.9).toFixed(1)}em;` : '';
+    // 干支那一路走遞減階梯（作者 12-27：8.1em 太多）；lv／ind／科判條仍是每層 0.9em、上限 12em。
+    const padEm = stemStep !== undefined && !lvl
+      ? stemTierPadEm(stemStep)
+      : Math.min(12, step * 0.9);
+    const indent = padEm > 0 ? `padding-left:${padEm.toFixed(1)}em;` : '';
     const lvAttr = lvl ? ` data-lv="${lvl}"` : '';
     // 作者 2026-11-15（方案丙）：科判層號 `lv="1..19"`。
     // 《法華經講義》的科判是「甲一、乙一…子一、丑一…」共 19 層，比資料庫的標籤層級

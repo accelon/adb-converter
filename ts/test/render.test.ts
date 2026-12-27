@@ -158,11 +158,16 @@ const tierPage = renderPageBlocks(
   ['<書>乙一 如來開示', '<章>丙一 依正行願', '<節>丁一 總標依正', '佛告曼殊室利', '<節>丁二 別陳行願', '正文二'],
   [1, 2, 3, 4, 5, 6], { hardBreaks: true }, tierCtx);
 const tierHtml = tierPage.map((b) => b.lines.map((l) => l.html).join('')).join('\n');
-ok('標題字級：正文上一層只 +2px、每往上一層再 +2px（不依資料庫深度）',
-  tierHtml.includes(`data-depth="2" style="font-size:min(calc(1em + ${1 * LEVEL_STEP_PX}px)`)
-  && tierHtml.includes(`data-depth="1" style="font-size:min(calc(1em + ${2 * LEVEL_STEP_PX}px)`)
-  && tierHtml.includes(`data-depth="0" style="font-size:min(calc(1em + ${3 * LEVEL_STEP_PX}px)`),
+ok('標題字級：正文上一層只 +2px、每往上一層再 +2px（章／書；節已改 1em，見下一條）',
+  tierHtml.includes(`data-tag="章" data-up="1" data-depth="1" style="font-size:min(calc(1em + ${2 * LEVEL_STEP_PX}px)`)
+  && tierHtml.includes(`data-tag="書" data-up="2" data-depth="0" style="font-size:min(calc(1em + ${3 * LEVEL_STEP_PX}px)`),
   tierHtml.split('\n').map((h) => h.slice(0, 110)).join(' ｜ '));
+// 厚觀法師 646 二（作者 2026-12-27 裁「節也改成同內文大小」）：`節` 與內文同級、只靠反色＋縮排分辨；
+// 但 `節` 不在 KEPAN_BAR_TIERS，所以**不該**因此長出反白底色條。
+ok('標題字級：節＝1em（與內文同大），且不是科判條（無 data-plain／底色條由 CSS 名單決定）',
+  /data-tag="節"[^>]*style="font-size:1em;/.test(tierHtml)
+  && !tierHtml.includes('data-tag="節" data-plain'),
+  (tierHtml.match(/<span class="h" data-tag="節"[^>]*>/g) ?? []).join(' ｜ '));
 
 // 作者 2026-10-18：同一個庫裡「章」和「節」可能位在同一層（depth 一樣），
 // 顏色要跟著標籤走，兩者才會分得開。

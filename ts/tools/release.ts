@@ -177,6 +177,33 @@ run(['go', 'build', '-ldflags', ldflags, '-o', EXE, '.'], WAILS, 'go build');
   }
 }
 
+// 2.5) UPX 壓縮（作者 2026-12-26 加入管線）：Wails 的 Go exe 可省一半以上體積。
+//      放在子系統檢查之後（先確認沒漏 -H windowsgui）、[3/3] 驗證之前——
+//      [3/3] 會真的跑一次壓縮後的 exe，UPX 若壞了會在這裡擋下；versions.json
+//      的 size/sha256 也因此量到的是壓縮後的最終檔。
+//      沒裝 upx 就略過（不擋建置）；要出「未壓縮」版本就加 --no-upx。
+if (!args.includes('--no-upx')) {
+  const upxPath = opt('upx') || process.env.UPX || Bun.which('upx')
+    // 作者機的固定擺放處（同 7-Zip 的做法）：D:\portable\upx\upx.exe
+    || (existsSync(resolve('D:/portable/upx/upx.exe')) ? resolve('D:/portable/upx/upx.exe') : '');
+  if (!upxPath) {
+    console.log('（找不到 upx：可 --upx <upx.exe 路徑>、設 UPX 環境變數，或把 upx 放進 PATH；略過壓縮）');
+  } else if (!existsSync(upxPath)) {
+    console.error(`✗ --upx／UPX 指的路徑不存在：${upxPath}`);
+    process.exit(1);
+  } else {
+    const before = statSync(EXE).size;
+    console.log(`[2.5/3] UPX 壓縮（${upxPath}）`);
+    run([upxPath, '--best', '--no-color', EXE], ROOT, 'upx');
+    const after = statSync(EXE).size;
+    if (after >= before) {
+      console.error(`✗ UPX 後反而變大（${before} → ${after} 位元組），視為失敗。`);
+      process.exit(1);
+    }
+    console.log(`  ${(before / 1048576).toFixed(1)} MiB → ${(after / 1048576).toFixed(1)} MiB（省 ${Math.round((1 - after / before) * 100)}%）`);
+  }
+}
+
 // 3) 驗證 exe 裡的建置時間
 console.log('[3/3] 驗證 exe');
 const ver = Bun.spawnSync({ cmd: [EXE, '-version'], cwd: ROOT, stdout: 'pipe', stderr: 'pipe' });
