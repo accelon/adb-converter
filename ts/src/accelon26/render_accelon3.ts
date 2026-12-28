@@ -630,12 +630,15 @@ const STEM_TIER_STEP_EM = 0.5;                      // 干支階梯一格（原�
 const STEM_TIER_DECAY = 0.8;                        // 第 10 層（子）起每層增量乘這個倍數
 const STEM_TIER_MAX_EM = 12;                        // 與 lv／ind 同一上限，深層不會無限往內
 export function stemTierPadEm(step: number): number {
-  if (step <= 9) return step * STEM_TIER_STEP_EM;
-  // 前 9 格等距，第 10 格起是等比級數：base·9 + base·d·(1-d^k)/(1-d)，k＝step-9。
+  // +1 階 base（12-28 修）：pin-as-chapter（12-27）後品與甲同為 <章>，
+  // stemTierIndex 給甲=0 → 0×0.5=0em flush-left，跟品並排看不出層級。
+  // 加一格讓甲從 0.5em 起，裕文 UID 665「甲乙丙丁縮排不可以不見」。
+  if (step <= 9) return (step + 1) * STEM_TIER_STEP_EM;
+  // 前 10 格等距（第 1 格起），第 10 格（step=9→s=10）以後等比級數收斂。
   const k = step - 9;
   const tail = (1 - Math.pow(STEM_TIER_DECAY, k)) / (1 - STEM_TIER_DECAY);
   return Math.min(STEM_TIER_MAX_EM,
-    STEM_TIER_STEP_EM * 9 + STEM_TIER_STEP_EM * STEM_TIER_DECAY * tail);
+    STEM_TIER_STEP_EM * 10 + STEM_TIER_STEP_EM * STEM_TIER_DECAY * tail);
 }
 
 /**

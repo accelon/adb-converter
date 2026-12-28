@@ -629,6 +629,26 @@ try {
 - <https://github.com/accelon/agent-norms/tree/main/self-explaining-tour>
 - <https://github.com/accelon/agent-norms/blob/main/skills/self-explaining-tour/SKILL.md>
 
+### 7.11 MVP／示範 UI 一律深色底
+
+> 2026-11-04 作者指示（原 `D:\agent-norms\ui.md`，已併入本節）：作者眼睛不好，
+> **每個 MVP／示範 UI 都要深色底**，不要淺色。
+
+- 適用：一次性 demo、MVP、要截圖給人看的畫面、投影片用的 HTML。
+- 不適用（照 §7.1）：長期使用的閱讀器／工具仍預設暗色，並可切亮色／護眼。
+- 例外：匯出成檔案（docx／xlsx）或紙本用的東西不受此限。
+
+| 用途 | 色 |
+|---|---|
+| 背景 | `#141414` |
+| 面板 | `#1b1b1b` |
+| 主文字 | `#ddd` |
+| 次要文字／段號 | `#888` |
+| 邊框 | `#333` |
+| hover 淡底 | `#2a2f3a` |
+| 選取／標記 | `#4a3b12` |
+| 強調（規則編號等） | `#f0a6c8` |
+
 ---
 
 ## 8. 測試與驗收

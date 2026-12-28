@@ -878,6 +878,7 @@ if (RELAY) {
 }
 
 // ---- 海外模式（2026-11-27 起預設）：鏡像推完＝發佈成功；主站伺服端向鏡像拉齊 ----
+//       2026-12-28：鏡像驗證失敗不再中止，仍跑 2/2 補齊主站，最後才 exit 1（見下）。
 /** 輕量線上核對：HEAD versions.json／exe 都在＋（可用時）SSH 伺服器端 exe sha，不下載整包。 */
 async function lightVerify(t: Target): Promise<{ ok: boolean; why: string[] }> {
   const why: string[] = [];
@@ -929,19 +930,32 @@ if (OVERSEAS && !COS_FORCE && !COS_OFF && await primaryIsNear(primaryT!)) {
 if (OVERSEAS && mirrorT && primaryT) {
   console.log(`\n=== 海外模式 1/2：整組直推鏡像 ${mirrorT.base}（exe／versions.json／網頁／adb 皆算；驗證鏡像＝發佈成功）===`);
   await deployTarget(mirrorT);
+  // 作者 2026-12-28 定案：鏡像驗證失敗**不再當場 die**——先把主站補齊，再非零退出。
+  // 由來：2026-11-20 與 2026-12-28 兩次都是鏡像 HTTP 瞬斷（fetch 連不上）讓 1/2 中止，
+  //       主站的 adb／manifest 停在舊版 ⇒ 線上「sha256 與清單不符」「有新版沒有說明」，
+  //       而 `--check-adb` 只比 adb 本體、看不出差錯（2026-12-28 實測）。
+  //       驗證失敗仍屬發佈未完成（exit 1），但兩站不該因此分岔。
+  let mirrorFail = '';
   try { await verifyTarget(mirrorT); }
-  catch (e) { die('鏡像驗證失敗（發佈未完成）：' + String((e as Error)?.message ?? e)); }
-  console.log(`\n✓ 發佈成功：鏡像 ${mirrorT.base}（含網頁）已是這一版`);
+  catch (e) { mirrorFail = String((e as Error)?.message ?? e); }
+  if (!mirrorFail) console.log(`\n✓ 發佈成功：鏡像 ${mirrorT.base}（含網頁）已是這一版`);
+  else {
+    console.error('\n✗ 鏡像驗證失敗（這一版不算發佈成功）：' + mirrorFail);
+    console.error('  檔已推到鏡像；先繼續補齊主站，收工後單獨重驗：bun run tools/deploy.ts --site-only');
+  }
   if (NO_PRIMARY) {
     console.log('  主站依 --no-primary 未處理；要補齊時跑：bun run tools/deploy.ts --pull-primary');
-    process.exit(0);
+    process.exit(mirrorFail ? 1 : 0);
   }
   console.log(`\n=== 海外模式 2/2：補齊主站 ${primaryT.host}（失敗不翻發佈）===`);
   const f0 = failures.length;
   const cfg = await cosFor(primaryT);
   const viaCos = cfg ? await pullViaCos(primaryT, cfg) : false;
   if (cfg && !viaCos) console.warn('  ⚠ COS 中轉沒做完 → 退回主站向鏡像公網拉齊');
-  if (!viaCos) await pullTarget(primaryT, mirrorT.base);  // 舊路：伺服端向鏡像 curl（對岸約 50 KB/s）
+  if (!viaCos) {
+    if (mirrorFail) console.warn('  ⚠ 鏡像這一版未通過驗證，退回公網拉齊＝主站會拉到同一份未驗證內容；驗證通過後請再跑一次');
+    await pullTarget(primaryT, mirrorT.base);  // 舊路：伺服端向鏡像 curl（對岸約 50 KB/s）
+  }
   const pullNotes = failures.splice(f0);             // 主站拉取問題轉為提示，不算發佈失敗
   for (const m of pullNotes) console.warn('  ⚠ ' + m);
   const v = await lightVerify(primaryT);
@@ -949,6 +963,10 @@ if (OVERSEAS && mirrorT && primaryT) {
   else {
     console.warn('  ⚠ 主站這次沒拉齊：' + v.why.join('；'));
     console.warn('  檔都在鏡像上，隨時補拉：bun run tools/deploy.ts --pull-primary');
+  }
+  if (mirrorFail) {
+    console.error(`\n✗ 發佈未完成（判定＝鏡像驗證失敗）：${mirrorT.base}；主站 ${v.ok ? '已同步' : '待補拉'}（2/2 已照跑）`);
+    process.exit(1);
   }
   console.log(`\n✓ 發佈完成（判定＝鏡像）：${mirrorT.base}；主站 ${v.ok ? '已同步' : '待補拉'}`);
   process.exit(0);
