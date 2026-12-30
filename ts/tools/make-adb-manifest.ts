@@ -204,8 +204,11 @@ for (const e of entries) {
     ...(stt.licenseNote ? { licenseNote: stt.licenseNote } : {}),
     ...(stt.crossCheck ? { crossCheck: stt.crossCheck } : {}),
     downloadable: status === 'available',
-    large: latest.size > 30 * 1024 * 1024,
-    bulkUpdate: latest.size <= 30 * 1024 * 1024,
+    // 40 MiB 分界（作者 2026-12-30 裁「自動更新 放寬到 40MB」，與
+    // `src/accelon26/adb-update.ts` 的 `LARGE_ADB_BYTES` 同一條線）：
+    // 《福嚴講義》合併《俱舍論講義》後約 33.4 MiB，仍要留在「全部更新」裡。
+    large: latest.size > 40 * 1024 * 1024,
+    bulkUpdate: latest.size <= 40 * 1024 * 1024,
     history: hist,
   });
   const old = hist.length - 1;

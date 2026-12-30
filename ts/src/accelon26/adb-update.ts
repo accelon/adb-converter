@@ -76,11 +76,11 @@ export interface UpdateItem {
   versions: ManifestVersion[];
   /** 本機 sha256 在 versions 的哪一格；-1＝不在記錄中（自己重建的／讀不到） */
   localIndex: number;
-  /** 本機版本比最新版舊（不代表可以下載：施工中或 >30 MB 時 hasUpdate=false） */
+  /** 本機版本比最新版舊（不代表可以下載：施工中或 >40 MB 時 hasUpdate=false） */
   behind: boolean;
   hasUpdate: boolean;
   downloadable: boolean;
-  /** 超過 30 MB 的底座：可整檔下載，但不列入「全部更新」 */
+  /** 超過 40 MB 的底座：可整檔下載，但不列入「全部更新」 */
   large: boolean;
   status: string;
   statusNote: string;
@@ -94,8 +94,13 @@ export interface UpdateItem {
 }
 
 const POLL_MS = 150;
-/** 30 MB 是「大底座」的分界：仍可整檔下載，但只隨 CBETA 換版等重大更新，且不列入全部更新。 */
-export const LARGE_ADB_BYTES = 30 * 1024 * 1024;
+/** 40 MB 是「大底座」的分界：仍可整檔下載，但只隨 CBETA 換版等重大更新，且不列入全部更新。
+ *  作者 2026-12-30 裁「自動更新 放寬到 40MB」（30→40 MiB）：《福嚴講義》要把《俱舍論講義》
+ *  併進同一檔（合併後約 33.4 MiB），仍須留在「全部更新」裡，法師天天校對才不會退成整檔下載。
+ *  同一條線在 `tools/make-adb-manifest.ts`（manifest 的 large／bulkUpdate）、
+ *  `tools/publish-adb.ts`（`MAX_PUBLIC`＝41 MiB，超過才要求 `--allow-large`）與
+ *  `tools/make-adb-index.ts`（官網說明文字）同步放寬。 */
+export const LARGE_ADB_BYTES = 40 * 1024 * 1024;
 
 let manifestUrl = '';
 let checking = false;
@@ -130,7 +135,7 @@ const baseName = (p: string): string => p.split(/[\\/]/).pop() ?? p;
 const samePath = (a: string | undefined, b: string | undefined): boolean =>
   !!a && !!b && normPath(a) === normPath(b);
 const updates = (): UpdateItem[] => items.filter((i) => i.hasUpdate);
-/** 「全部更新」只跑 <30 MB 的庫；大型底座由使用者個別按「下載整檔」。 */
+/** 「全部更新」只跑 <40 MB 的庫；大型底座由使用者個別按「下載整檔」。 */
 const bulkUpdates = (): UpdateItem[] => updates().filter((i) => !i.large);
 
 const pad2 = (n: number): string => String(n).padStart(2, '0');
@@ -246,7 +251,7 @@ async function findItems(m: Manifest): Promise<UpdateItem[]> {
     const total = latestSize || entry.file.size;
     const status = db.status || 'available';
     // 施工中／整修中的庫：manifest 仍記錄版本，但不提供下載。
-    // 超過 30 MB 的底座仍可整檔下載，只是不列入「全部更新」。
+    // 超過 40 MB 的底座仍可整檔下載，只是不列入「全部更新」。
     const downloadable = db.downloadable !== false && status === 'available';
     const hasUpdate = behind && downloadable;
     const large = total > LARGE_ADB_BYTES;
@@ -524,7 +529,7 @@ function renderDialog(): void {
         : tab === 'history'
           ? '<p class="dim">這個資料夾裡沒有研究用資料庫。</p>'
           : blocked
-            ? `<p class="dim">沒有可下載的更新；有 ${blocked} 個資料庫施工中／超過 30 MB，按「版本記錄」可以看。</p>`
+            ? `<p class="dim">沒有可下載的更新；有 ${blocked} 個資料庫施工中／超過 40 MB，按「版本記錄」可以看。</p>`
             : '<p class="dim">沒有需要更新的資料庫；按「版本記錄」可以看每一版的改變。</p>';
   } else {
     list.innerHTML = shown.map(rowHtml).join('');
@@ -713,7 +718,7 @@ async function startAll(): Promise<void> {
   if (activeFile || queueRunning) return;
   const todo = bulkUpdates();
   if (!todo.length) {
-    notice = '沒有小於 30 MB 的可更新庫；大型底座請個別按「下載整檔」。';
+    notice = '沒有小於 40 MB 的可更新庫；大型底座請個別按「下載整檔」。';
     renderDialog();
     return;
   }

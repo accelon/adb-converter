@@ -384,10 +384,13 @@ cd ts && bun run tools/publish-adb.ts --files fuyan.adb --cos             # 走�
   （資源要寫**桶本身**、不能只寫 `/*`；因為那個請求的路徑是 `/`。）
   但權限範圍比「寫物件」大不少（能列舉整桶），自製分塊上傳不需要這些。
 
-**大 adb（數百 MB）與 30 MB 限制**：`publish-adb.ts` 仍照舊**預設不傳 >30 MB 的檔**
+**大 adb（數百 MB）與 40 MB 限制**：`publish-adb.ts` 預設**不傳 >41 MiB 的檔**
 （`--allow-large` 才放行）——那是**伺服器流量政策**（1 TB／月），不是技術限制。
-走 COS 之後技術上已能穩穩傳幾百 MB（分段＋續傳都實測過），
-但要不要放寬 30 MB 這條線屬於流量政策，**要作者裁**；本輪未擅自改。
+走 COS 之後技術上已能穩穩傳幾百 MB（分段＋續傳都實測過）。
+這條線 2026-12-30 由作者裁示放寬：**自動更新門檻 30 MB → 40 MB**（原為 30 MB、
+2026-12-19 曾把上傳閘 30→31 MiB 讓 ys.adb 30.06 MiB 走正常面板；這次连同
+`LARGE_ADB_BYTES`、manifest 的 `large`／`bulkUpdate` 與官網文字一起改，
+讓合併《俱舍論講義》後的 `fuyan.adb`（約 33.4 MiB）仍留在「全部更新」）。
 
 **`--pull-primary`（大 adb 在海外慢線上的做法）**：本機只把檔直推**鏡像 nissaya.cn**
 （法師用的下載入口），主站 shutonggui.cn 不從本機收檔，改由**站端 `curl` 向鏡像公網拉齊**
@@ -509,9 +512,12 @@ cd ts && bun run tools/publish-adb.ts --files fuyan.adb --cos             # 走�
 
 ### 7.4 研究用資料庫的界線（2026-10-29）
 
-* **<30 MB** 的 adb 可以經常更新；**>30 MB** 的底座仍可整檔下載，但只在 CBETA 換版等
+* **<40 MB** 的 adb 可以經常更新；**>40 MB** 的底座仍可整檔下載，但只在 CBETA 換版等
   重大更新時才換版，且不列入桌面版的「全部更新」。伺服器每月流量只有 **1 TB**。
-* `tools/publish-adb.ts` 對 >30 MB 的檔要求加 `--allow-large`；wip／revision 一律不上傳。
+  （2026-12-30 作者裁「自動更新 放寬到 40MB」，原為 30 MB；門檻同時寫在
+  `ts/src/accelon26/adb-update.ts` 的 `LARGE_ADB_BYTES`、`tools/make-adb-manifest.ts`
+  的 `large`／`bulkUpdate` 與 `tools/make-adb-index.ts` 的官網文字。）
+* `tools/publish-adb.ts` 對 >41 MiB 的檔要求加 `--allow-large`；wip／revision 一律不上傳。
 * `taisho.adb`、`wxzj.adb` 在 `deploy/adb-extra.txt` 裡，只納入 manifest 版本記錄
   （施工中 `status:wip`、`downloadable:false`）；官網「研究用數據庫」顯示施工中，不給下載連結，
   兩站的 `adb/taisho.adb`、`adb/wxzj.adb` 已刪除（404）。整理完成後可改成 available，
@@ -520,7 +526,7 @@ cd ts && bun run tools/publish-adb.ts --files fuyan.adb --cos             # 走�
 * `yl38.adb`（福嚴講義（空之探究））2026-11-05 作者指示下架：已從 index／manifest 移除，
   兩站檔案刪除（404）；同一份講義以單本書版 `fuyan.adb` 為準，舊版本記錄仍留在
   `deploy/adb-history.json`。同日 `fuyan.adb`、`ys.adb`、`tx.adb` 改列「官方委託製作」並置頂。
-* App 的 `adb-update.ts`：大型底座（>30 MB）照樣顯示「下載整檔」，但不列入「全部更新」；
+* App 的 `adb-update.ts`：大型底座（>40 MB，`LARGE_ADB_BYTES`）照樣顯示「下載整檔」，但不列入「全部更新」；
   `downloadable:false` 才完全不出現下載按鈕。
 
 ## 8. 還沒做的（刻意留著）

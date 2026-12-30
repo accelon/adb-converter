@@ -70,7 +70,7 @@ ADB 的發展初期也可能在這裡做（`jingqun/`、`lc/`、`build/` 的實�
 
 ## 2. 目前的重要狀態（2026-10-29）
 
-- 官網研究用數據庫 **7 個**：`13j`、`swjzz`、`tx`、`yulinpo`、`ys`（都 <30 MB）
+- 官網研究用數據庫 **7 個**：`13j`、`swjzz`、`tx`、`yulinpo`、`ys`（都 <40 MB）
   ＋ `taisho`（331 MB 大檔）＋ `wxzj`（2026-10-31 開放，234.4 MB 大檔）。
 - `taisho.adb`：2026-10-29 起 **available／可下載**（`large:true`、不列入「全部更新」，
   只能整檔下載）；製作說明是 `www/adb/taisho.html`（來源 `docs/adb/taisho-about.md`）。
@@ -81,9 +81,11 @@ ADB 的發展初期也可能在這裡做（`jingqun/`、`lc/`、`build/` 的實�
 - `fgdict.adb`：作者要大修，已下架（不在 index／manifest，兩站 404）。
 - T56–T84 的文本與底本為 public domain；數位文字取自 SAT 2018，依其授權標注；
   TEI 標記按 CBETA convention 整理。詳見 `docs/adb/stable-adb.md`。
-- 30 MB 是**更新頻率／批量更新**的分界，不是下載上限：
-  - <30 MB：可經常更新。
-  - >30 MB：仍可整檔下載，但只在 CBETA 換版等重大更新時換版，且不列入
+- 40 MB 是**更新頻率／批量更新**的分界，不是下載上限（作者 2026-12-30 裁「自動更新 放寬到 40MB」，
+  原為 30 MB；改動同時落在 `ts/src/accelon26/adb-update.ts` 的 `LARGE_ADB_BYTES`、
+  `ts/tools/make-adb-manifest.ts`、`ts/tools/make-adb-index.ts` 與 `ts/tools/publish-adb.ts` 的 `MAX_PUBLIC`＝41 MiB）：
+  - <40 MB：可經常更新。
+  - >40 MB：仍可整檔下載，但只在 CBETA 換版等重大更新時換版，且不列入
     「全部更新」；App 顯示「下載整檔」。
 - 伺服器每月只有 **1 TB** 流量；大檔要省著換。
 - 正式 release 一天最多一個；同日重發覆蓋當天日期 ZIP，不保留 RC。
@@ -142,12 +144,12 @@ bun run tools/deploy.ts --site-only     # 只同步官網頁面／manifest，不
 cd ts
 bun run tools/make-adb-manifest.ts
 bun run tools/make-adb-index.ts --index ../www/adb/index.txt
-bun run tools/publish-adb.ts            # >30 MB 需加 --allow-large；wip 一律跳過
+bun run tools/publish-adb.ts            # >41 MiB 需加 --allow-large；wip 一律跳過
 bun run tools/cbeta-base.ts --check
 ```
 
 - `deploy.ts --site` 會自動重生 changelog、版本下載頁、adb manifest 與研究用數據庫頁。
-- `publish-adb.ts` 會拒絕 `wip`／`revision` 的庫；>30 MB 要明確 `--allow-large`。
+- `publish-adb.ts` 會拒絕 `wip`／`revision` 的庫；>41 MiB 要明確 `--allow-large`。
 - 不要把 `.local/server.env`、主機指紋或密碼貼進回覆、log、commit。
 
 - **腳注 `pg` 屬性（2026-11-01，作者定案）**：從 **docx** 轉來的 adb（`fuyan`、`yl38`…）每節重新編號，
@@ -209,7 +211,7 @@ bun run tools/cbeta-base.ts --check
 
 - `docs/README.md`：文件索引
 - `docs/system/DEPLOY.md`：部署、鏡像、release、manifest
-- `docs/adb/stable-adb.md`：底座／功能 adb 分層、CBETA 換版流程、30 MB 與流量政策
+- `docs/adb/stable-adb.md`：底座／功能 adb 分層、CBETA 換版流程、40 MB 與流量政策
 - `docs/adb/taisho-steps.md`、`wxzj-steps.md`：底座建置
 - `docs/adb/wittern-related-jingang-fahua.md`：Wittern Related Texts 的比對結果
 - `D:\2026\ys\AGENTS.md`：已移出的 ys／tx 專案規則

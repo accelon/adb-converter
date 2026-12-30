@@ -236,7 +236,7 @@ bun run ts/tools/terms.ts glossary   # 產生 glossary 容器內容
 - [ ] `versions.json`／exe sha 兩站一致
 - [ ] manifest 的 sha／size 與線上檔案一致
 - [ ] `adb-version-log.md` 已加一列（日期／sha／大小／buildTime／工作區／說明）
-- [ ] 大檔（>30 MB）只在換版時上傳，且 `--allow-large`
+- [ ] 大檔（>40 MB）只在換版時上傳，且 `--allow-large`（門檻 2026-12-30 由 30 放寬到 40 MB）
 
 ---
 

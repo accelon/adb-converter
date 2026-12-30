@@ -113,7 +113,11 @@ function indexFiles(): string[] {
   }
   return out;
 }
-const MAX_PUBLIC = 31 * 1024 * 1024;   // 大於 31 MB 的底座仍可整檔下載，但要明確加 --allow-large（作者 2026-12-19：30→31 MiB，ys.adb 注文照原書斷行後 30.06 MiB，維持正常更新面板）
+const MAX_PUBLIC = 41 * 1024 * 1024;   // 大於 41 MB 的底座仍可整檔下載，但要明確加 --allow-large
+                                       // （作者 2026-12-19：30→31 MiB，ys.adb 注文照原書斷行後 30.06 MiB；
+                                       //   作者 2026-12-30 裁「自動更新 放寬到 40MB」→ 31→41 MiB，
+                                       //   讓合併了《俱舍論講義》的 fuyan.adb（約 33.4 MiB）不用帶 --allow-large，
+                                       //   與 adb-update.ts 的 LARGE_ADB_BYTES＝40 MiB 留 1 MiB 餘量）
 const ALLOW_LARGE = args.includes('--allow-large');
 const FORCE = args.includes('--force');   // 即便線上 sha 已相同也重推（用來實測 rsync 續傳）
 let statuses: Record<string, { status?: string }> = {};
@@ -128,12 +132,14 @@ for (const name of requested) {
   const p = resolve(SRC_DIR, name);
   const size = existsSync(p) ? statSync(p).size : 0;
   if (size > MAX_PUBLIC && !ALLOW_LARGE) {
-    console.warn('  ! ' + name + ' ' + (size / 1048576).toFixed(1) + ' MB > 30 MB：大型底座要整檔散布時加 --allow-large');
+    console.warn('  ! ' + name + ' ' + (size / 1048576).toFixed(1) + ' MB > '
+      + (MAX_PUBLIC / 1048576).toFixed(0) + ' MiB：大型底座要整檔散布時加 --allow-large');
     continue;
   }
   files.push(name);
 }
-if (!files.length) { console.error('沒有要上傳的 adb（施工中的庫不上傳；>30 MB 需 --allow-large）'); process.exit(2); }
+if (!files.length) { console.error('沒有要上傳的 adb（施工中的庫不上傳；>'
+  + (MAX_PUBLIC / 1048576).toFixed(0) + ' MiB 需 --allow-large）'); process.exit(2); }
 
 const shaOf = (b: Uint8Array | Buffer): string => createHash('sha256').update(b).digest('hex');
 const local = new Map<string, { path: string; sha: string; size: number }>();

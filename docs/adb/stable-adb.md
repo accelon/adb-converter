@@ -51,13 +51,15 @@
 * 帳本：`deploy/cbeta-base.json` 記 tag／commit／sha256／size。
   發佈前跑 `bun run tools/cbeta-base.ts --check`；底座 sha 變了但 tag 沒變，
   就表示「這次改動應該放功能 adb」。
-* **<30 MB** 的 adb 可以經常更新；**>30 MB** 的底座仍可整檔下載，但只在 CBETA 換版等
+* **<40 MB** 的 adb 可以經常更新；**>40 MB** 的底座仍可整檔下載，但只在 CBETA 換版等
   重大更新時才換版，且不列入桌面版的「全部更新」。伺服器每月 1 TB 流量，所以大檔要省著換。
+  （2026-12-30 作者裁「自動更新 放寬到 40MB」：原本 30 MB，因為《福嚴講義》要併入
+  《俱舍論講義》→ 合併後約 33.4 MiB，仍須留在「全部更新」裡。）
 * 缺字（`&CB;`／`&SD;`／`&RJ;`）與梵字字型的規則、目前數字：
   [missing-char.md](./missing-char.md)。2026-10-31 重建 wxzj 後，SD／RJ 已全部換成 PUA
   （內嵌字型顯示），CB 只剩沒有 Unicode 的 1,772 碼。taisho 於 2026-11-01 把
   plane-15 PUA 有 `norm_big5_char` 的 216 碼換成通用字，剩 715 碼只有組字式。
-* `publish-adb.ts` 對 >30 MB 的檔要求明確加 `--allow-large`；wip／revision 一律不上傳。
+* `publish-adb.ts` 對 >41 MiB 的檔要求明確加 `--allow-large`；wip／revision 一律不上傳。
 * `taisho.adb`（331 MB）已列入 `www/adb/index.txt`，狀態 available、`downloadable:true`、
   `large:true`、不列入桌面版的「全部更新」；`wxzj.adb` 於 2026-10-31 開放，
   同樣是 `large:true`、整檔下載（清單來源是 `www/adb/index.txt` ＋ `deploy/adb-extra.txt`）。
